@@ -103,7 +103,7 @@ Navigation labels and child routes are defined in `src/lib/nav-config.ts`. All r
 | Store / Context | Path | Scope |
 | :--- | :--- | :--- |
 | `useFinanceStore()` | `src/lib/financeStore.ts` | Finance module — COA, journal entries, invoices, payments, expenses, fixed assets, tax rules, accounting periods, forex revaluation |
-| `useErpStore()` | `src/lib/erpStore.ts` | Sales & Inventory — products, warehouses, sales orders, purchase orders, customers, suppliers |
+| `useErpStore()` | `src/lib/erpStore.ts` | Sales & Inventory module — products, multi-warehouse tracking, stock movements audit log, inter-warehouse transfers, sales orders, purchase orders with GL accruals, customers, suppliers |
 | `useFeedback()` | `src/context/FeedbackContext.tsx` | Global toasts and confirmation dialogs (wraps the app in `main.tsx`) |
 | Static HR seed | `src/lib/hrData.ts` | HR dashboard and employee roster mock data |
 
@@ -132,20 +132,20 @@ This section details the functional purpose, database/state contents, and specif
   - **Executive Metric Cards:** High-contrast glass cards with trend icons and quick action triggers.
 
 #### 2. Purchase Orders (`/sales/purchase-orders`)
-- **Functional Purpose:** Tracks incoming supply chain procurement orders, draft vendor agreements, and supplier delivery tracking with a streamlined header ("Manage purchase orders, goods receipt, and vendor billing.").
+- **Functional Purpose:** Tracks incoming supply chain procurement orders, complete PO lifecycle (`DRAFT` → `IN TRANSIT` → `RECEIVED`), supplier delivery tracking, and automated GL asset accruals (`ACC-1300` Stock in Hand / `ACC-2100` Accounts Payable) via `useErpStore()`.
 - **Contents (Data & States):**
   - **Procurement KPIs:** Draft POs, In Transit POs, Delayed POs.
-  - **Purchase Order List:** Supplier partners, transit state, document dates, itemized procurement lines, and total capital allocations.
+  - **Purchase Order List:** Supplier partners, transit state (`DRAFT`, `IN TRANSIT`, `RECEIVED`), document dates, itemized procurement lines, total capital allocations, and billing status.
 - **How it is Showed (Visualizations):**
-  - **Split-Panel Workspace:** Filterable PO list on the left and a detailed document inspector view on the right with print capabilities and transit progress bars.
+  - **Split-Panel Workspace & Table View:** Journal-entry aligned sortable, resizable data table mode on the left with search and status filters, and a detailed document inspector view on the right with print capabilities, "Dispatch Order (Mark In Transit)", "Receive Goods & Update Inventory Stock" (auto-posts GL journal entries), and "Generate AP Vendor Invoice" buttons.
 
 #### 3. Sales Orders (`/sales/sales-orders`)
-- **Functional Purpose:** Manages the customer conversion pipeline from initial quotation to picking, packing, and shipment with clean tab descriptions for Sales Orders, Pro-Forma Quotations, and Delivery Notes.
+- **Functional Purpose:** Manages the customer conversion pipeline from initial quotation to picking, packing, and shipment with clean tab descriptions for Sales Orders, Pro-Forma Quotations, and Delivery Notes. Fully integrated with `useErpStore()`.
 - **Contents (Data & States):**
   - **Order Pipeline Stages:** Quotes, Confirmed, Picking, Shipped.
   - **Client Records:** Order reference codes, client details, total amounts, assignee avatars, picking progression percentages, and document attachments.
 - **How it is Showed (Visualizations):**
-  - **Interactive Kanban & Resizable Table Views:** Four-stage pipeline Kanban board with spring animations alongside sortable, resizable data table mode.
+  - **Interactive Kanban & Resizable Table Views:** Four-stage pipeline Kanban board with spring animations alongside sortable, resizable data table mode matching the clean, high-contrast table design of Journal Entries.
 
 ---
 
@@ -163,14 +163,15 @@ This section details the functional purpose, database/state contents, and specif
   - **Role Mode Selector:** Interactive toggle between Stock Overview, Goods Reception, and QA Technical Inspection.
 
 #### 2. Stock Registry (`/inventory/stock`)
-- **Functional Purpose:** Catalog of active inventory products, regulatory compliance documentation (Certificates of Analysis), and Store-to-Store Material Transfer Notes (MTNs). Product data from `useErpStore()`; transfers handled by `StoreTransfersTab` component.
+- **Functional Purpose:** Catalog of active inventory products with SKU tracking, reorder levels, valuation rates, multi-warehouse distribution breakdowns, regulatory compliance documentation (Certificates of Analysis), inter-warehouse Store Transfers with GL voucher generation, and real-time automated Stock Movement Audit Logs.
 - **Contents (Data & States):**
-  - **Active Products:** Product codes, SKUs, categories, warehouse allocations, physical stock, active batch tags, and expiry horizons.
+  - **Active Products:** Product codes, SKUs, categories, warehouse allocations, reorder levels, valuation rates, physical stock, active batch tags, and expiry horizons.
+  - **Store Transfers:** Material Transfer Note tracking ledger with issue/receipt workflows that automatically log stock movements and post double-entry GL journal vouchers (`ACC-1300`).
+  - **Stock Movements Audit Log:** Automated real-time log tracking receipts, transfers, sales dispatches, and inventory audit adjustments with linked journal entry IDs.
   - **Regulatory Docs:** Official CoAs and laboratory compliance licenses.
-  - **Store-to-Store Transfers:** Material Transfer Note tracking ledger between warehouses with role-based simulation.
 - **How it is Showed (Visualizations):**
-  - **Registry Toggle Tabs:** Active Products, Store Transfers, and Regulatory Docs.
-  - **Interactive Stock Adjuster:** Slider modal to preview and post immediate stock adjustments.
+  - **Registry Toggle Tabs:** Active Products, Store Transfers, Stock Movements Log, and Regulatory Docs.
+  - **Interactive Quick Peek & Stock Adjuster:** Slide-in panel to adjust warehouse quantities, creating an automated stock movement audit log entry and double-entry accounting GL voucher.
   - **MTN Document & Stamp:** Letterhead layout with digital signature blocks and green circular company stamp.
 
 #### 3. Inventory Reports (`/inventory/reports`)

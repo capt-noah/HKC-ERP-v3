@@ -18,6 +18,8 @@ import { navSections, getSectionChildren } from "@/lib/nav-config"
 import { useFeedback } from "@/context/FeedbackContext"
 import StoreTransfersTab from "@/components/StoreTransfersTab"
 import { useErpStore, type Product } from "@/lib/erpStore"
+import { FinanceTableToolbar } from "@/components/FinanceTableToolbar"
+import { useResizableTable, ResizableTh, type TableColumn } from "@/components/ResizableTable"
 
 const fade = { hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0, transition: { duration: 0.3 } } }
 const stagger = { visible: { transition: { staggerChildren: 0.05 } } }
@@ -66,17 +68,54 @@ const initialRegulatoryDocs: RegulatoryDoc[] = [
   }
 ]
 
+const productColumns: TableColumn[] = [
+  { key: "name", label: "Product & SKU", align: "left" },
+  { key: "category", label: "Category", align: "left" },
+  { key: "warehouse", label: "Primary Warehouse", align: "left" },
+  { key: "quantity", label: "Available Qty", align: "right" },
+  { key: "batch", label: "Latest Batch & Expiry", align: "left" },
+  { key: "status", label: "Compliance Status", align: "center" },
+  { key: "_actions", label: "Action", align: "center", noSort: true },
+]
+
+const movementColumns: TableColumn[] = [
+  { key: "date", label: "Date & Time", align: "left" },
+  { key: "type", label: "Movement Type", align: "left" },
+  { key: "productName", label: "Item / SKU", align: "left" },
+  { key: "fromTo", label: "Warehouse Location", align: "left" },
+  { key: "qty", label: "Quantity", align: "right" },
+  { key: "reference", label: "Reference / GL Voucher", align: "left" },
+]
+
+const docColumns: TableColumn[] = [
+  { key: "id", label: "Document ID", align: "left" },
+  { key: "name", label: "Certificate / License Name", align: "left" },
+  { key: "type", label: "Type", align: "left" },
+  { key: "linkedBatch", label: "Linked Batch", align: "left" },
+  { key: "expiryDate", label: "Expiry Date", align: "left" },
+  { key: "status", label: "Validity Status", align: "center" },
+  { key: "_actions", label: "Action", align: "center", noSort: true },
+]
+
 export default function StockProducts() {
   const { showToast } = useFeedback()
   const erp = useErpStore()
   const products = erp.getProducts()
-  const [activeTab, setActiveTab] = useState<"Products" | "Transfers" | "Regulatory Docs">("Products")
+  const [activeTab, setActiveTab] = useState<"Products" | "Transfers" | "Stock Movements" | "Regulatory Docs">("Products")
   const [docs, setDocs] = useState<RegulatoryDoc[]>(initialRegulatoryDocs)
 
-  // Filters
+  // Filters for Products tab
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedWarehouse, setSelectedWarehouse] = useState("ALL")
   const [selectedCategory, setSelectedCategory] = useState("ALL")
+
+  // Filters for Movements tab
+  const [movementsSearch, setMovementsSearch] = useState("")
+  const [movementTypeFilter, setMovementTypeFilter] = useState("ALL")
+
+  // Filters for Regulatory Docs tab
+  const [docSearch, setDocSearch] = useState("")
+  const [docStatusFilter, setDocStatusFilter] = useState("ALL")
 
   // Slide-in Quick-Peek Panel
   const [peekProduct, setPeekProduct] = useState<Product | null>(null)
@@ -100,6 +139,64 @@ export default function StockProducts() {
   // Unique Warehouses & Categories list for filters
   const warehouses = ["ALL", "WH1", "WH2", "WH3"]
   const categories = ["ALL", ...Array.from(new Set(products.map(p => p.category)))]
+
+  // Filtered lists
+  const filteredProducts = products.filter((prod) => {
+    const matchesSearch = prod.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                          prod.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                          prod.batch.toLowerCase().includes(searchQuery.toLowerCase())
+    const matchesWarehouse = selectedWarehouse === "ALL" || prod.stockBreakdown.some((b) => b.warehouse === selectedWarehouse)
+    const matchesCategory = selectedCategory === "ALL" || prod.category === selectedCategory
+    return matchesSearch && matchesWarehouse && matchesCategory
+  })
+
+  const productsTable = useResizableTable(productColumns, filteredProducts, {
+    name: 240,
+    category: 160,
+    warehouse: 160,
+    quantity: 140,
+    batch: 180,
+    status: 150,
+    _actions: 90,
+  })
+
+  const movements = erp.getStockMovements()
+  const filteredMovements = movements.filter((m) => {
+    const matchesSearch =
+      m.productName.toLowerCase().includes(movementsSearch.toLowerCase()) ||
+      m.reference.toLowerCase().includes(movementsSearch.toLowerCase()) ||
+      (m.journalEntryId && m.journalEntryId.toLowerCase().includes(movementsSearch.toLowerCase()))
+    const matchesType = movementTypeFilter === "ALL" || m.type === movementTypeFilter
+    return matchesSearch && matchesType
+  })
+
+  const movementsTable = useResizableTable(movementColumns, filteredMovements, {
+    date: 130,
+    type: 130,
+    productName: 220,
+    fromTo: 220,
+    qty: 140,
+    reference: 200,
+  })
+
+  const filteredDocs = docs.filter((d) => {
+    const matchesSearch =
+      d.name.toLowerCase().includes(docSearch.toLowerCase()) ||
+      d.id.toLowerCase().includes(docSearch.toLowerCase()) ||
+      d.linkedBatch.toLowerCase().includes(docSearch.toLowerCase())
+    const matchesStatus = docStatusFilter === "ALL" || d.status === docStatusFilter
+    return matchesSearch && matchesStatus
+  })
+
+  const docsTable = useResizableTable(docColumns, filteredDocs, {
+    id: 120,
+    name: 280,
+    type: 140,
+    linkedBatch: 140,
+    expiryDate: 140,
+    status: 140,
+    _actions: 90,
+  })
 
   // Handle Add Product Submission
   const handleAddProduct = (e: React.FormEvent) => {
@@ -165,62 +262,31 @@ export default function StockProducts() {
     if (!peekProduct || adjustAmount === "") return
     const change = Number(adjustAmount)
     const targetW = adjustWarehouse || peekProduct.warehouse
-    const targetB = adjustBatch || peekProduct.batch
 
-    const updatedQty = Math.max(0, peekProduct.quantity + change)
-    let breakdownFound = false
-    const updatedBreakdown = (peekProduct.stockBreakdown || []).map((item) => {
-      if (item.warehouse === targetW) {
-        breakdownFound = true
-        return { ...item, qty: Math.max(0, item.qty + change) }
-      }
-      return item
-    })
-    if (!breakdownFound) {
-      updatedBreakdown.push({ warehouse: targetW, qty: Math.max(0, change) })
+    const currentWQty = peekProduct.stockBreakdown.find((sb) => sb.warehouse === targetW)?.qty ?? peekProduct.quantity
+    const newQty = Math.max(0, currentWQty + change)
+
+    const res = erp.adjustStock(
+      peekProduct.id,
+      targetW,
+      newQty,
+      `Manual Inventory Audit Adjustment (${change > 0 ? "+" : ""}${change} ${peekProduct.unit})`
+    )
+
+    if (res.success) {
+      const updated = erp.getProductById(peekProduct.id)
+      if (updated) setPeekProduct(updated)
+      showToast(
+        "Stock Adjusted & Logged",
+        "success",
+        `Adjusted ${peekProduct.name} at ${targetW} by ${change > 0 ? "+" : ""}${change} ${peekProduct.unit}. ${res.journalEntryId ? `GL Voucher ${res.journalEntryId} recorded.` : ""}`
+      )
+    } else {
+      showToast("Adjustment Error", "warning", res.error || "Failed to adjust stock.")
     }
 
-    let batchFound = false
-    const updatedBatches = (peekProduct.batches || []).map((b) => {
-      if (b.batchNo === targetB) {
-        batchFound = true
-        return { ...b, qty: Math.max(0, b.qty + change) }
-      }
-      return b
-    })
-    if (!batchFound && targetB !== "N/A") {
-      updatedBatches.push({ batchNo: targetB, qty: Math.max(0, change), expiry: peekProduct.expiry, status: "Released" })
-    }
-
-    const updatedStatus: "In Stock" | "Low Stock" | "Out of Stock" | "Quarantined" = 
-      updatedQty > 500 ? "In Stock" : updatedQty > 0 ? "Low Stock" : "Out of Stock"
-
-    const updatedProduct: Product = {
-      ...peekProduct,
-      quantity: updatedQty,
-      stockBreakdown: updatedBreakdown.filter((x) => x.qty > 0),
-      batches: updatedBatches.filter((x) => x.qty > 0),
-      status: updatedStatus
-    }
-
-    erp.updateProduct(peekProduct.id, updatedProduct)
-    setPeekProduct(updatedProduct)
-
-    showToast("Stock Adjusted", "success", `Stock quantity adjusted by ${change > 0 ? "+" : ""}${change} ${peekProduct.unit}.`)
     setAdjustAmount("")
   }
-
-
-
-  // Filtering Products
-  const filteredProducts = products.filter((prod) => {
-    const matchesSearch = prod.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          prod.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          prod.batch.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchesWarehouse = selectedWarehouse === "ALL" || prod.stockBreakdown.some((b) => b.warehouse === selectedWarehouse)
-    const matchesCategory = selectedCategory === "ALL" || prod.category === selectedCategory
-    return matchesSearch && matchesWarehouse && matchesCategory
-  })
 
   return (
     <div className="min-h-screen page-gradient">
@@ -238,7 +304,7 @@ export default function StockProducts() {
           <div>
             <h1 className="text-3xl font-black text-black tracking-tight">Stock & Products</h1>
             <p className="text-xs font-semibold text-zinc-500 max-w-xl leading-relaxed mt-1">
-              Manage product inventory across all warehouses.
+              Manage product inventory across all warehouses, store transfers, movement audit logs, and compliance certificates.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 self-end md:self-start">
@@ -250,98 +316,42 @@ export default function StockProducts() {
                 setNewWarehouse("WH1")
                 setIsAddOpen(true)
               }}
-              className="flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-zinc-950 hover:bg-zinc-900 text-white text-xs font-bold transition-all shadow-md active:scale-95 shrink-0"
+              className="flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-black hover:bg-zinc-800 text-white text-xs font-black transition-all shadow-md active:scale-95 shrink-0 uppercase tracking-wider"
             >
               <Plus className="size-4" /> Add Item
             </button>
           </div>
         </motion.div>
 
-        {/* Tab Selection, Filters, and Search Block */}
-        <motion.div variants={fade} className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center mb-6 pb-2 border-b border-zinc-200/50">
-          {/* Tab Switcher */}
-          <div className="lg:col-span-5 flex gap-2 overflow-x-auto no-scrollbar py-1">
-            {[
-              { id: "Products", label: "Active Products" },
-              { id: "Transfers", label: "Store Transfers" },
-              { id: "Regulatory Docs", label: "Regulatory Docs" }
-            ].map((tab) => {
-              const isActive = activeTab === tab.id
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => {
-                    setActiveTab(tab.id as any)
-                    setSearchQuery("")
-                  }}
-                  className="px-4 py-2.5 text-xs font-black relative tracking-tight transition-colors uppercase shrink-0"
-                >
-                  <span className={isActive ? "text-zinc-950 font-bold" : "text-zinc-400 hover:text-zinc-700"}>
-                    {tab.label}
-                  </span>
-                  {isActive && (
-                    <motion.div
-                      layoutId="stock-tabs"
-                      className="absolute bottom-0 left-0 right-0 h-0.5 bg-zinc-950"
-                    />
-                  )}
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Quick Filters - Visible only in Products Tab */}
-          {activeTab === "Products" && (
-            <div className="lg:col-span-7 flex flex-col sm:flex-row items-center gap-2.5 w-full">
-              {/* Search Bar */}
-              <div className="flex items-center gap-2 bg-white/60 border border-zinc-200/60 rounded-full px-3.5 py-1.5 flex-1 w-full">
-                <Search className="size-3.5 text-zinc-400 shrink-0" />
-                <input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search name, SKU, or batch..."
-                  className="bg-transparent text-xs text-zinc-900 placeholder:text-zinc-400 outline-none w-full font-medium"
-                />
-                {searchQuery && (
-                  <button onClick={() => setSearchQuery("")}>
-                    <X className="size-3 text-zinc-400" />
-                  </button>
+        {/* Tab Selection Row */}
+        <motion.div variants={fade} className="flex items-center gap-2 border-b border-zinc-200/60 mb-6 overflow-x-auto no-scrollbar pb-1">
+          {[
+            { id: "Products", label: "Active Products" },
+            { id: "Transfers", label: "Store Transfers" },
+            { id: "Stock Movements", label: "Stock Movements Log" },
+            { id: "Regulatory Docs", label: "Regulatory Docs" }
+          ].map((tab) => {
+            const isActive = activeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  setActiveTab(tab.id as any)
+                }}
+                className="px-4 py-2.5 text-xs font-black relative tracking-tight transition-colors uppercase shrink-0"
+              >
+                <span className={isActive ? "text-zinc-950 font-bold" : "text-zinc-400 hover:text-zinc-700"}>
+                  {tab.label}
+                </span>
+                {isActive && (
+                  <motion.div
+                    layoutId="stock-tabs"
+                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-zinc-950"
+                  />
                 )}
-              </div>
-
-              {/* Warehouse Filter */}
-              <div className="flex items-center gap-1.5 bg-white/60 border border-zinc-200/60 rounded-full px-3 py-1.5 w-full sm:w-auto">
-                <WarehouseIcon className="size-3.5 text-zinc-400 shrink-0 ml-1" />
-                <select
-                  value={selectedWarehouse}
-                  onChange={(e) => setSelectedWarehouse(e.target.value)}
-                  className="bg-transparent text-[11px] font-bold text-zinc-700 outline-none pr-1.5 cursor-pointer max-w-[130px]"
-                >
-                  {warehouses.map((w) => (
-                    <option key={w} value={w} className="font-bold text-zinc-800">
-                      {w === "ALL" ? "All Warehouses" : w}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Category Filter */}
-              <div className="flex items-center gap-1.5 bg-white/60 border border-zinc-200/60 rounded-full px-3 py-1.5 w-full sm:w-auto">
-                <Filter className="size-3.5 text-zinc-400 shrink-0 ml-1" />
-                <select
-                  value={selectedCategory}
-                  onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="bg-transparent text-[11px] font-bold text-zinc-700 outline-none pr-1.5 cursor-pointer max-w-[140px]"
-                >
-                  {categories.map((c) => (
-                    <option key={c} value={c} className="font-bold text-zinc-800">
-                      {c === "ALL" ? "All Categories" : c.split(" ")[0]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
+              </button>
+            )
+          })}
         </motion.div>
 
         {/* Tab Contents */}
@@ -355,33 +365,84 @@ export default function StockProducts() {
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.15 }}
             >
-              <GlassCard className="p-0 overflow-hidden border border-white/65 shadow-md">
+              <GlassCard className="flex flex-col overflow-hidden p-0 border border-white/65 shadow-md">
+                <div className="px-6 pt-6">
+                  <FinanceTableToolbar
+                    title="Active Stock Products"
+                    subtitle={`Total: ${productsTable.sorted().length} inventory SKUs across warehouses`}
+                    searchValue={searchQuery}
+                    onSearchChange={setSearchQuery}
+                    searchPlaceholder="Search product, SKU, batch..."
+                    filters={[
+                      {
+                        value: selectedWarehouse,
+                        onChange: setSelectedWarehouse,
+                        ariaLabel: "Filter by Warehouse",
+                        options: warehouses.map((w) => ({
+                          value: w,
+                          label: w === "ALL" ? "All Warehouses" : w,
+                        })),
+                      },
+                      {
+                        value: selectedCategory,
+                        onChange: setSelectedCategory,
+                        ariaLabel: "Filter by Category",
+                        options: categories.map((c) => ({
+                          value: c,
+                          label: c === "ALL" ? "All Categories" : c.split(" ")[0],
+                        })),
+                      },
+                    ]}
+                    actions={[
+                      {
+                        label: "Add Item",
+                        onClick: () => {
+                          setNewCategory("Agricultural Export (Coffee)")
+                          setNewWarehouse("WH1")
+                          setIsAddOpen(true)
+                        },
+                        icon: <Plus className="size-4" />,
+                        variant: "primary",
+                      },
+                    ]}
+                  />
+                </div>
+
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                  <table className="w-full text-left border-collapse table-fixed">
                     <thead>
                       <tr className="bg-black/[0.02] border-b border-zinc-200/40 text-[10px] font-black tracking-wider text-zinc-400 uppercase">
-                        <th className="py-4.5 px-6">Product & SKU</th>
-                        <th className="py-4.5 px-4">Category</th>
-                        <th className="py-4.5 px-4">Primary Warehouse</th>
-                        <th className="py-4.5 px-4 text-right">Available Qty</th>
-                        <th className="py-4.5 px-4">Latest Batch</th>
-                        <th className="py-4.5 px-6 text-center">Compliance status</th>
+                        {productColumns.map((col) => (
+                          <ResizableTh
+                            key={col.key}
+                            column={col}
+                            colWidth={productsTable.colWidths[col.key]}
+                            sortKey={productsTable.sortKey}
+                            sortDir={productsTable.sortDir}
+                            openMenuCol={productsTable.openMenuCol}
+                            onResizeStart={productsTable.handleResizeStart}
+                            onToggleMenu={productsTable.toggleMenu}
+                            onSortAsc={productsTable.setSortAsc}
+                            onSortDesc={productsTable.setSortDesc}
+                            onClearSort={productsTable.clearSort}
+                          />
+                        ))}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-150/40">
-                      {filteredProducts.length === 0 ? (
+                      {productsTable.sorted().length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="text-center py-16 text-zinc-400 text-xs font-medium">
+                          <td colSpan={7} className="text-center py-16 text-zinc-400 text-xs font-medium">
                             No products match your active search filters.
                           </td>
                         </tr>
                       ) : (
-                        filteredProducts.map((prod) => {
+                        productsTable.sorted().map((prod) => {
                           const statusColors = 
-                            prod.status === "In Stock" ? "bg-green-50 text-green-700 border-green-200" :
-                            prod.status === "Low Stock" ? "bg-zinc-100 text-zinc-700 border-zinc-200" :
-                            prod.status === "Quarantined" ? "bg-black text-white border-black" :
-                            "bg-zinc-100 text-zinc-500 border-zinc-200"
+                            prod.status === "In Stock" ? "bg-emerald-50 text-emerald-800 border-emerald-200" :
+                            prod.status === "Low Stock" ? "bg-amber-50 text-amber-800 border-amber-200" :
+                            prod.status === "Quarantined" ? "bg-zinc-900 text-white border-black" :
+                            "bg-rose-50 text-rose-800 border-rose-200"
 
                           return (
                             <motion.tr
@@ -392,12 +453,11 @@ export default function StockProducts() {
                                 setAdjustBatch(prod.batch)
                               }}
                               className="hover:bg-white/45 cursor-pointer transition-colors"
-                              whileHover={{ scale: 1.002 }}
+                              whileHover={{ scale: 1.001 }}
                             >
-                              {/* Product Info */}
-                              <td className="py-4 px-6">
+                              <td className="py-4 px-6 overflow-hidden">
                                 <div className="flex flex-col">
-                                  <span className="font-extrabold text-zinc-950 text-xs tracking-tight leading-tight mb-0.5">
+                                  <span className="font-black text-zinc-950 text-xs tracking-tight leading-tight mb-0.5 truncate">
                                     {prod.name}
                                   </span>
                                   <span className="font-mono text-[10px] text-zinc-400 font-bold uppercase">
@@ -406,49 +466,55 @@ export default function StockProducts() {
                                 </div>
                               </td>
 
-                              {/* Category */}
-                              <td className="py-4 px-4">
-                                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-tight bg-zinc-100 border border-zinc-200/50 px-2 py-0.5 rounded-full">
+                              <td className="py-4 px-4 overflow-hidden">
+                                <span className="text-[10px] font-bold text-zinc-600 uppercase tracking-tight bg-zinc-100 border border-zinc-200/50 px-2 py-0.5 rounded-full inline-block truncate max-w-full">
                                   {prod.category}
                                 </span>
                               </td>
 
-                              {/* Warehouse */}
-                              <td className="py-4 px-4">
-                                <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-600">
-                                  <WarehouseIcon className="size-3 text-zinc-400 shrink-0" />
-                                  <span>{prod.warehouse}</span>
+                              <td className="py-4 px-4 overflow-hidden">
+                                <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700">
+                                  <WarehouseIcon className="size-3.5 text-zinc-400 shrink-0" />
+                                  <span className="truncate">{prod.warehouse}</span>
                                 </div>
                               </td>
 
-                              {/* Qty */}
-                              <td className="py-4 px-4 text-right">
-                                <span className="font-mono font-black text-zinc-900 text-xs">
-                                  {prod.quantity.toLocaleString()}
-                                </span>
-                                <span className="text-[10px] font-bold text-zinc-400 ml-1 uppercase">
-                                  {prod.unit}
-                                </span>
+                              <td className="py-4 px-4 text-right font-mono font-black text-zinc-900 text-xs">
+                                {prod.quantity.toLocaleString()}{" "}
+                                <span className="text-[10px] text-zinc-400 uppercase font-bold">{prod.unit}</span>
                               </td>
 
-                              {/* Batch / Expiry */}
-                              <td className="py-4 px-4">
+                              <td className="py-4 px-4 overflow-hidden">
                                 <div className="flex flex-col">
-                                  <span className="font-mono text-[11px] font-black text-zinc-700 leading-none mb-1">
+                                  <span className="font-mono text-[11px] font-black text-zinc-800 leading-none mb-1">
                                     {prod.batch}
                                   </span>
                                   <span className="text-[9px] font-bold text-zinc-400 flex items-center gap-1">
-                                    <Calendar className="size-2.5 shrink-0" />
+                                    <Calendar className="size-2.5 shrink-0 text-zinc-400" />
                                     Exp: {prod.expiry}
                                   </span>
                                 </div>
                               </td>
 
-                              {/* Compliance Status */}
-                              <td className="py-4 px-6 text-center">
+                              <td className="py-4 px-4 text-center">
                                 <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border uppercase tracking-wider ${statusColors}`}>
                                   {prod.status}
                                 </span>
+                              </td>
+
+                              <td className="py-4 px-6 text-center">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setPeekProduct(prod)
+                                    setAdjustWarehouse(prod.warehouse)
+                                    setAdjustBatch(prod.batch)
+                                  }}
+                                  className="p-1.5 rounded-lg border border-zinc-200/60 hover:bg-zinc-100 text-zinc-600 transition-colors"
+                                  title="Quick Peek & Adjust"
+                                >
+                                  <Eye className="size-3.5" />
+                                </button>
                               </td>
                             </motion.tr>
                           )
@@ -474,7 +540,108 @@ export default function StockProducts() {
             </motion.div>
           )}
 
-          {/* TAB 3: REGULATORY DOCUMENTS */}
+          {/* TAB 3: STOCK MOVEMENTS LOG */}
+          {activeTab === "Stock Movements" && (
+            <motion.div
+              key="movements-tab"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.15 }}
+            >
+              <GlassCard className="flex flex-col overflow-hidden p-0 border border-white/65 shadow-md">
+                <div className="px-6 pt-6">
+                  <FinanceTableToolbar
+                    title="Stock Movement Audit Log"
+                    subtitle={`Total: ${movementsTable.sorted().length} inventory ledger events recorded`}
+                    searchValue={movementsSearch}
+                    onSearchChange={setMovementsSearch}
+                    searchPlaceholder="Search item, reference, voucher..."
+                    filters={[
+                      {
+                        value: movementTypeFilter,
+                        onChange: setMovementTypeFilter,
+                        ariaLabel: "Filter Movement Type",
+                        options: [
+                          { value: "ALL", label: "All Movement Types" },
+                          { value: "RECEIPT", label: "Type: Receipt" },
+                          { value: "TRANSFER", label: "Type: Transfer" },
+                          { value: "FULFILLMENT", label: "Type: Fulfillment" },
+                          { value: "ADJUSTMENT", label: "Type: Adjustment" },
+                        ],
+                      },
+                    ]}
+                  />
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse table-fixed">
+                    <thead>
+                      <tr className="bg-black/[0.02] border-b border-zinc-200/40 text-[10px] font-black tracking-wider text-zinc-400 uppercase">
+                        {movementColumns.map((col) => (
+                          <ResizableTh
+                            key={col.key}
+                            column={col}
+                            colWidth={movementsTable.colWidths[col.key]}
+                            sortKey={movementsTable.sortKey}
+                            sortDir={movementsTable.sortDir}
+                            openMenuCol={movementsTable.openMenuCol}
+                            onResizeStart={movementsTable.handleResizeStart}
+                            onToggleMenu={movementsTable.toggleMenu}
+                            onSortAsc={movementsTable.setSortAsc}
+                            onSortDesc={movementsTable.setSortDesc}
+                            onClearSort={movementsTable.clearSort}
+                          />
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-150/40">
+                      {movementsTable.sorted().length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-16 text-center text-xs text-zinc-400 font-medium">
+                            No stock movements match your search filters.
+                          </td>
+                        </tr>
+                      ) : (
+                        movementsTable.sorted().map((m) => (
+                          <tr key={m.id} className="hover:bg-white/45 transition-colors">
+                            <td className="py-4 px-6 font-mono text-xs font-bold text-zinc-600">{m.date}</td>
+                            <td className="py-4 px-4">
+                              <span className={`text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full border tracking-wider ${
+                                m.type === "RECEIPT" ? "bg-emerald-50 text-emerald-800 border-emerald-200" :
+                                m.type === "TRANSFER" ? "bg-blue-50 text-blue-800 border-blue-200" :
+                                m.type === "FULFILLMENT" ? "bg-purple-50 text-purple-800 border-purple-200" :
+                                "bg-amber-50 text-amber-800 border-amber-200"
+                              }`}>
+                                {m.type}
+                              </span>
+                            </td>
+                            <td className="py-4 px-4 font-black text-zinc-950 text-xs">{m.productName}</td>
+                            <td className="py-4 px-4 font-mono text-xs font-semibold text-zinc-700">
+                              {m.fromWarehouse && m.toWarehouse ? `${m.fromWarehouse} → ${m.toWarehouse}` : m.fromWarehouse ? `Out: ${m.fromWarehouse}` : m.toWarehouse ? `In: ${m.toWarehouse}` : "N/A"}
+                            </td>
+                            <td className="py-4 px-4 text-right font-mono font-black text-xs text-zinc-900">
+                              {m.qty} <span className="text-[10px] text-zinc-400 font-bold uppercase">{m.unit}</span>
+                            </td>
+                            <td className="py-4 px-6 font-mono text-xs">
+                              <div className="flex flex-col">
+                                <span className="font-bold text-zinc-900">{m.reference}</span>
+                                {m.journalEntryId && (
+                                  <span className="text-[10px] text-emerald-700 font-bold">{m.journalEntryId} (GL Posted)</span>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </GlassCard>
+            </motion.div>
+          )}
+
+          {/* TAB 4: REGULATORY DOCUMENTS */}
           {activeTab === "Regulatory Docs" && (
             <motion.div
               key="docs-tab"
@@ -482,72 +649,107 @@ export default function StockProducts() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.15 }}
-              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"
             >
-              {docs.map((doc) => {
-                const isExpiring = doc.status === "Expiring Soon"
-                const isExpired = doc.status === "Expired"
+              <GlassCard className="flex flex-col overflow-hidden p-0 border border-white/65 shadow-md">
+                <div className="px-6 pt-6">
+                  <FinanceTableToolbar
+                    title="Regulatory Compliance Certificates & Licenses"
+                    subtitle={`Total: ${docsTable.sorted().length} validated Certificates of Analysis and licenses`}
+                    searchValue={docSearch}
+                    onSearchChange={setDocSearch}
+                    searchPlaceholder="Search document, batch, type..."
+                    filters={[
+                      {
+                        value: docStatusFilter,
+                        onChange: setDocStatusFilter,
+                        ariaLabel: "Filter Status",
+                        options: [
+                          { value: "ALL", label: "All Statuses" },
+                          { value: "Valid", label: "Status: Valid" },
+                          { value: "Expiring Soon", label: "Status: Expiring Soon" },
+                          { value: "Expired", label: "Status: Expired" },
+                        ],
+                      },
+                    ]}
+                    actions={[
+                      {
+                        label: "Upload CoA",
+                        onClick: () => {
+                          showToast("Upload Certificate", "info", "CoA document upload flow initiated.")
+                        },
+                        icon: <Upload className="size-4" />,
+                        variant: "primary",
+                      },
+                    ]}
+                  />
+                </div>
 
-                return (
-                  <GlassCard 
-                    key={doc.id} 
-                    className="p-5 flex flex-col justify-between"
-                    whileHover={{ y: -3 }}
-                  >
-                    <div>
-                      {/* Document Type Header */}
-                      <div className="flex items-center justify-between mb-3 border-b border-zinc-100 pb-2.5">
-                        <div className="flex items-center gap-1.5">
-                          <FileText className="size-4 text-zinc-600 shrink-0" />
-                          <span className="text-[10px] font-black text-zinc-400 uppercase tracking-tight">
-                            {doc.type}
-                          </span>
-                        </div>
-                        <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${
-                          isExpired ? "bg-black text-white border-black" :
-                          isExpiring ? "bg-zinc-100 text-zinc-700 border-zinc-200 animate-pulse" :
-                          "bg-green-50 text-green-700 border-green-200"
-                        }`}>
-                          {doc.status}
-                        </span>
-                      </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse table-fixed">
+                    <thead>
+                      <tr className="bg-black/[0.02] border-b border-zinc-200/40 text-[10px] font-black tracking-wider text-zinc-400 uppercase">
+                        {docColumns.map((col) => (
+                          <ResizableTh
+                            key={col.key}
+                            column={col}
+                            colWidth={docsTable.colWidths[col.key]}
+                            sortKey={docsTable.sortKey}
+                            sortDir={docsTable.sortDir}
+                            openMenuCol={docsTable.openMenuCol}
+                            onResizeStart={docsTable.handleResizeStart}
+                            onToggleMenu={docsTable.toggleMenu}
+                            onSortAsc={docsTable.setSortAsc}
+                            onSortDesc={docsTable.setSortDesc}
+                            onClearSort={docsTable.clearSort}
+                          />
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-150/40">
+                      {docsTable.sorted().length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-16 text-center text-xs text-zinc-400 font-medium">
+                            No regulatory documents match your search filters.
+                          </td>
+                        </tr>
+                      ) : (
+                        docsTable.sorted().map((doc) => {
+                          const isExpiring = doc.status === "Expiring Soon"
+                          const isExpired = doc.status === "Expired"
 
-                      <h4 className="text-xs font-black text-zinc-950 tracking-tight leading-snug mb-2.5">
-                        {doc.name}
-                      </h4>
-
-                      {/* Details */}
-                      <div className="space-y-1.5 mb-4 text-[10px] font-bold text-zinc-500">
-                        <div className="flex justify-between">
-                          <span>Target Batch:</span>
-                          <span className="font-mono text-zinc-800">{doc.linkedBatch}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Verification ID:</span>
-                          <span className="font-mono text-zinc-800">{doc.id}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Expiry / Download Row */}
-                    <div className="border-t border-zinc-150/40 pt-3 flex items-center justify-between">
-                      <div className="flex flex-col">
-                        <span className="text-[8px] font-black text-zinc-400 uppercase">Validity date</span>
-                        <span className="font-mono text-[10px] font-extrabold text-zinc-700 mt-0.5">
-                          {doc.expiryDate}
-                        </span>
-                      </div>
-                      <button 
-                        onClick={() => showToast("Downloading Document", "info", `Fetching PDF for ${doc.id}`)}
-                        className="p-1.5 rounded-lg border border-zinc-200/60 hover:bg-zinc-50 text-zinc-500 hover:text-zinc-800 transition-colors"
-                        title="Download Document"
-                      >
-                        <Eye className="size-3.5" />
-                      </button>
-                    </div>
-                  </GlassCard>
-                )
-              })}
+                          return (
+                            <tr key={doc.id} className="hover:bg-white/45 transition-colors">
+                              <td className="py-4 px-6 font-mono text-xs font-black text-zinc-900">{doc.id}</td>
+                              <td className="py-4 px-4 font-black text-zinc-950 text-xs">{doc.name}</td>
+                              <td className="py-4 px-4 font-bold text-xs text-zinc-600">{doc.type}</td>
+                              <td className="py-4 px-4 font-mono text-xs text-zinc-800 font-bold">{doc.linkedBatch}</td>
+                              <td className="py-4 px-4 font-mono text-xs text-zinc-700">{doc.expiryDate}</td>
+                              <td className="py-4 px-4 text-center">
+                                <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full border tracking-wider ${
+                                  isExpired ? "bg-rose-50 text-rose-800 border-rose-200" :
+                                  isExpiring ? "bg-amber-50 text-amber-800 border-amber-200 animate-pulse" :
+                                  "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                }`}>
+                                  {doc.status}
+                                </span>
+                              </td>
+                              <td className="py-4 px-6 text-center">
+                                <button
+                                  onClick={() => showToast("Downloading Document", "info", `Fetching PDF for ${doc.id}`)}
+                                  className="p-1.5 rounded-lg border border-zinc-200/60 hover:bg-zinc-100 text-zinc-600 transition-colors"
+                                  title="Download Document"
+                                >
+                                  <Eye className="size-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          )
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </GlassCard>
             </motion.div>
           )}
         </AnimatePresence>

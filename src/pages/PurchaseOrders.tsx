@@ -393,7 +393,19 @@ export default function PurchaseOrders() {
               {/* Action Buttons */}
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-zinc-200">
                 <p className="text-[10px] font-bold text-zinc-400">Category: {selectedPo.category}</p>
-                <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                  {selectedPo.status === "DRAFT" && (
+                    <button 
+                      onClick={() => {
+                        erp.updatePurchaseOrderStatus(selectedPo.id, "IN TRANSIT")
+                        showToast("PO Dispatched", "info", `Purchase Order ${selectedPo.poNumber} marked as IN TRANSIT from supplier ${selectedPo.supplier}.`)
+                      }}
+                      className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-blue-700 text-white text-xs font-bold hover:bg-blue-800 shadow-md active:scale-95 transition-all flex items-center justify-center gap-1.5"
+                    >
+                      <Truck className="size-4" /> Dispatch Order (Mark In Transit)
+                    </button>
+                  )}
+
                   {selectedPo.status !== "RECEIVED" && (
                     <button 
                       onClick={() => handleReceiveStock(selectedPo.id)}

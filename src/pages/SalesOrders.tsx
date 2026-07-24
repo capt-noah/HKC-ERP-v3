@@ -403,188 +403,192 @@ export default function SalesOrders({ initialTab = "sales-orders" }: SalesOrders
 
         {/* TAB 1: SALES ORDERS */}
         {activeTab === "sales-orders" && (
-          <GlassCard className="p-5">
-            <FinanceTableToolbar
-              title="Sales Orders Register"
-              subtitle={`Total: ${soTable.sorted().length} sales contracts`}
-              searchValue={soSearch}
-              onSearchChange={setSoSearch}
-              searchPlaceholder="Search order ID, client..."
-              filters={[
-                {
-                  value: soStageFilter,
-                  onChange: setSoStageFilter,
-                  ariaLabel: "Filter by Stage",
-                  options: [
-                    { value: "ALL", label: "All Stages" },
-                    { value: "Quote", label: "Stage: Quote" },
-                    { value: "Confirmed", label: "Stage: Confirmed" },
-                    { value: "Picking", label: "Stage: Picking" },
-                    { value: "Shipped", label: "Stage: Shipped" },
-                  ],
-                },
-                {
-                  value: soWhFilter,
-                  onChange: setSoWhFilter,
-                  ariaLabel: "Filter by Warehouse",
-                  options: [
-                    { value: "ALL", label: "All Warehouses" },
-                    { value: "WH1", label: "WH1 - Export Hub" },
-                    { value: "WH2", label: "WH2 - Vet Imports" },
-                    { value: "WH3", label: "WH3 - Feed & Vet" },
-                  ],
-                },
-              ]}
-              actions={[
-                {
-                  label: "New Order",
-                  onClick: () => setIsNewOrderOpen(true),
-                  icon: <Plus className="size-4" />,
-                  variant: "primary",
-                },
-              ]}
-            >
-              <div className="flex items-center gap-1 bg-black/[0.03] p-1 rounded-xl text-xs font-bold text-gray-700 h-[38px]">
-                <button
-                  onClick={() => setViewMode("table")}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg transition-all ${
-                    viewMode === "table" ? "bg-white text-black shadow-sm font-black" : "hover:text-black text-gray-500"
-                  }`}
-                  title="Table View"
-                >
-                  <TableIcon className="size-3.5" /> Table
-                </button>
-                <button
-                  onClick={() => setViewMode("kanban")}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg transition-all ${
-                    viewMode === "kanban" ? "bg-white text-black shadow-sm font-black" : "hover:text-black text-gray-500"
-                  }`}
-                  title="Kanban Board View"
-                >
-                  <LayoutGrid className="size-3.5" /> Kanban
-                </button>
-              </div>
-            </FinanceTableToolbar>
+          <GlassCard className="flex flex-col overflow-hidden p-0">
+            <div className="px-6 pt-6">
+              <FinanceTableToolbar
+                title="Sales Orders Register"
+                subtitle={`Total: ${soTable.sorted().length} sales contracts`}
+                searchValue={soSearch}
+                onSearchChange={setSoSearch}
+                searchPlaceholder="Search order ID, client..."
+                filters={[
+                  {
+                    value: soStageFilter,
+                    onChange: setSoStageFilter,
+                    ariaLabel: "Filter by Stage",
+                    options: [
+                      { value: "ALL", label: "All Stages" },
+                      { value: "Quote", label: "Stage: Quote" },
+                      { value: "Confirmed", label: "Stage: Confirmed" },
+                      { value: "Picking", label: "Stage: Picking" },
+                      { value: "Shipped", label: "Stage: Shipped" },
+                    ],
+                  },
+                  {
+                    value: soWhFilter,
+                    onChange: setSoWhFilter,
+                    ariaLabel: "Filter by Warehouse",
+                    options: [
+                      { value: "ALL", label: "All Warehouses" },
+                      { value: "WH1", label: "WH1 - Export Hub" },
+                      { value: "WH2", label: "WH2 - Vet Imports" },
+                      { value: "WH3", label: "WH3 - Feed & Vet" },
+                    ],
+                  },
+                ]}
+                actions={[
+                  {
+                    label: "New Order",
+                    onClick: () => setIsNewOrderOpen(true),
+                    icon: <Plus className="size-4" />,
+                    variant: "primary",
+                  },
+                ]}
+              >
+                <div className="flex items-center gap-1 bg-black/[0.03] p-1 rounded-xl text-xs font-bold text-gray-700 h-[38px]">
+                  <button
+                    onClick={() => setViewMode("table")}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg transition-all ${
+                      viewMode === "table" ? "bg-white text-black shadow-sm font-black" : "hover:text-black text-gray-500"
+                    }`}
+                    title="Table View"
+                  >
+                    <TableIcon className="size-3.5" /> Table
+                  </button>
+                  <button
+                    onClick={() => setViewMode("kanban")}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg transition-all ${
+                      viewMode === "kanban" ? "bg-white text-black shadow-sm font-black" : "hover:text-black text-gray-500"
+                    }`}
+                    title="Kanban Board View"
+                  >
+                    <LayoutGrid className="size-3.5" /> Kanban
+                  </button>
+                </div>
+              </FinanceTableToolbar>
+            </div>
 
             {viewMode === "kanban" ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
-                {stages.map((stageName, colIdx) => {
-                  const cards = filteredOrders.filter((so) => so.stage === stageName)
-                  return (
-                    <motion.div
-                      key={stageName}
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: colIdx * 0.08, duration: 0.35 }}
-                    >
-                      <div className="flex items-center justify-between mb-3 px-1">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-black text-xs uppercase tracking-widest text-zinc-900">{stageName}</h3>
-                          <span className="inline-flex items-center justify-center size-5 rounded-full bg-zinc-950 text-white text-[10px] font-bold">
-                            {cards.length}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col gap-3 min-h-[520px] p-2 bg-zinc-100/40 rounded-2xl border border-zinc-200/60">
-                        {cards.length === 0 ? (
-                          <div className="flex flex-col items-center justify-center py-12 text-center text-zinc-400 text-xs font-semibold">
-                            No orders in {stageName}
+              <div className="p-6 pt-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {stages.map((stageName, colIdx) => {
+                    const cards = filteredOrders.filter((so) => so.stage === stageName)
+                    return (
+                      <motion.div
+                        key={stageName}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: colIdx * 0.08, duration: 0.35 }}
+                      >
+                        <div className="flex items-center justify-between mb-3 px-1">
+                          <div className="flex items-center gap-2">
+                            <h3 className="font-black text-xs uppercase tracking-widest text-zinc-900">{stageName}</h3>
+                            <span className="inline-flex items-center justify-center size-5 rounded-full bg-zinc-950 text-white text-[10px] font-bold">
+                              {cards.length}
+                            </span>
                           </div>
-                        ) : (
-                          cards.map((card, cardIdx) => {
-                            const creditInfo = erp.getCustomerCreditUsage(card.customerId)
-                            return (
-                              <motion.div
-                                key={card.id}
-                                initial={{ opacity: 0, scale: 0.95 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                transition={{ delay: 0.05 + colIdx * 0.05 + cardIdx * 0.03 }}
-                                whileHover={{ y: -2 }}
-                              >
-                                <GlassCard className={`p-4 cursor-pointer hover:shadow-lg transition-all ${card.urgent ? "border-l-4 border-l-red-600" : ""}`}>
-                                  <div onClick={() => setSelectedOrder(card)}>
-                                    <div className="flex items-start justify-between mb-2">
-                                      <div>
-                                        <span className="text-[10px] font-mono font-bold text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-md">
-                                          {card.id}
-                                        </span>
-                                        <span className="ml-2 text-[9px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-md">
-                                          {card.warehouse}
+                        </div>
+
+                        <div className="flex flex-col gap-3 min-h-[520px] p-2 bg-zinc-100/40 rounded-2xl border border-zinc-200/60">
+                          {cards.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center py-12 text-center text-zinc-400 text-xs font-semibold">
+                              No orders in {stageName}
+                            </div>
+                          ) : (
+                            cards.map((card, cardIdx) => {
+                              const creditInfo = erp.getCustomerCreditUsage(card.customerId)
+                              return (
+                                <motion.div
+                                  key={card.id}
+                                  initial={{ opacity: 0, scale: 0.95 }}
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  transition={{ delay: 0.05 + colIdx * 0.05 + cardIdx * 0.03 }}
+                                  whileHover={{ y: -2 }}
+                                >
+                                  <GlassCard className={`p-4 cursor-pointer hover:shadow-lg transition-all ${card.urgent ? "border-l-4 border-l-red-600" : ""}`}>
+                                    <div onClick={() => setSelectedOrder(card)}>
+                                      <div className="flex items-start justify-between mb-2">
+                                        <div>
+                                          <span className="text-[10px] font-mono font-bold text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-md">
+                                            {card.id}
+                                          </span>
+                                          <span className="ml-2 text-[9px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-md">
+                                            {card.warehouse}
+                                          </span>
+                                        </div>
+                                        <span className="text-xs font-black text-zinc-950 font-mono">
+                                          ETB {card.amount.toLocaleString()}
                                         </span>
                                       </div>
-                                      <span className="text-xs font-black text-zinc-950 font-mono">
-                                        ETB {card.amount.toLocaleString()}
-                                      </span>
+
+                                      <p className="font-extrabold text-xs text-zinc-900 mb-1 flex items-center gap-1.5">
+                                        <Building2 className="size-3.5 text-zinc-500 shrink-0" />
+                                        {card.customer}
+                                      </p>
+
+                                      <p className="text-[11px] font-medium text-zinc-600 leading-relaxed mb-3 line-clamp-2">
+                                        {card.desc}
+                                      </p>
+
+                                      <div className="flex flex-wrap items-center gap-1.5 mb-3">
+                                        <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${card.deliveryStatus === "Fully Delivered" ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-amber-50 text-amber-800 border-amber-200"}`}>
+                                          <Truck className="size-2.5 inline mr-1" />
+                                          {card.deliveryStatus || "Not Delivered"}
+                                        </span>
+                                        <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${card.billingStatus === "Fully Billed" ? "bg-blue-50 text-blue-800 border-blue-200" : "bg-zinc-50 text-zinc-700 border-zinc-200"}`}>
+                                          <FileText className="size-2.5 inline mr-1" />
+                                          {card.billingStatus || "Not Billed"}
+                                        </span>
+                                        {creditInfo.isOverLimit && (
+                                          <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-800 border border-red-300">
+                                            <ShieldAlert className="size-2.5 inline mr-1" /> Credit Warning
+                                          </span>
+                                        )}
+                                      </div>
                                     </div>
 
-                                    <p className="font-extrabold text-xs text-zinc-900 mb-1 flex items-center gap-1.5">
-                                      <Building2 className="size-3.5 text-zinc-500 shrink-0" />
-                                      {card.customer}
-                                    </p>
+                                    <div className="flex items-center justify-between pt-2 border-t border-zinc-100 text-[10px] font-semibold text-zinc-500">
+                                      <button 
+                                        onClick={() => setSelectedOrder(card)}
+                                        className="flex items-center gap-1 text-zinc-700 hover:text-black font-bold"
+                                      >
+                                        <Eye className="size-3" /> Inspect Order
+                                      </button>
 
-                                    <p className="text-[11px] font-medium text-zinc-600 leading-relaxed mb-3 line-clamp-2">
-                                      {card.desc}
-                                    </p>
-
-                                    <div className="flex flex-wrap items-center gap-1.5 mb-3">
-                                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${card.deliveryStatus === "Fully Delivered" ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-amber-50 text-amber-800 border-amber-200"}`}>
-                                        <Truck className="size-2.5 inline mr-1" />
-                                        {card.deliveryStatus || "Not Delivered"}
-                                      </span>
-                                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${card.billingStatus === "Fully Billed" ? "bg-blue-50 text-blue-800 border-blue-200" : "bg-zinc-50 text-zinc-700 border-zinc-200"}`}>
-                                        <FileText className="size-2.5 inline mr-1" />
-                                        {card.billingStatus || "Not Billed"}
-                                      </span>
-                                      {creditInfo.isOverLimit && (
-                                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-800 border border-red-300">
-                                          <ShieldAlert className="size-2.5 inline mr-1" /> Credit Warning
+                                      {stageName !== "Shipped" && (
+                                        <button 
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            handleAdvanceStage(card.id, card.stage)
+                                          }}
+                                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-[10px] transition-all"
+                                        >
+                                          Advance <ArrowRight className="size-3" />
+                                        </button>
+                                      )}
+                                      {stageName === "Shipped" && (
+                                        <span className="flex items-center gap-1 text-green-700 font-bold">
+                                          <CheckCircle2 className="size-3" /> Shipped
                                         </span>
                                       )}
                                     </div>
-                                  </div>
-
-                                  <div className="flex items-center justify-between pt-2 border-t border-zinc-100 text-[10px] font-semibold text-zinc-500">
-                                    <button 
-                                      onClick={() => setSelectedOrder(card)}
-                                      className="flex items-center gap-1 text-zinc-700 hover:text-black font-bold"
-                                    >
-                                      <Eye className="size-3" /> Inspect Order
-                                    </button>
-
-                                    {stageName !== "Shipped" && (
-                                      <button 
-                                        onClick={(e) => {
-                                          e.stopPropagation()
-                                          handleAdvanceStage(card.id, card.stage)
-                                        }}
-                                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-[10px] transition-all"
-                                      >
-                                        Advance <ArrowRight className="size-3" />
-                                      </button>
-                                    )}
-                                    {stageName === "Shipped" && (
-                                      <span className="flex items-center gap-1 text-green-700 font-bold">
-                                        <CheckCircle2 className="size-3" /> Shipped
-                                      </span>
-                                    )}
-                                  </div>
-                                </GlassCard>
-                              </motion.div>
-                            )
-                          })
-                        )}
-                      </div>
-                    </motion.div>
-                  )
-                })}
+                                  </GlassCard>
+                                </motion.div>
+                              )
+                            })
+                          )}
+                        </div>
+                      </motion.div>
+                    )
+                  })}
+                </div>
               </div>
             ) : (
               /* Resizable & Sortable Table View for Sales Orders */
-              <div className="overflow-x-auto border border-zinc-200 rounded-2xl bg-white/80">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="bg-zinc-100/80 border-b border-zinc-200 text-zinc-600 font-bold uppercase tracking-wider text-[10px]">
-                    <tr>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse table-fixed">
+                  <thead>
+                    <tr className="border-b border-zinc-200/80 bg-zinc-50/80 text-[10px] font-black text-zinc-400 uppercase tracking-wider select-none">
                       {salesOrderColumns.map((col) => (
                         <ResizableTh
                           key={col.key}
@@ -602,46 +606,48 @@ export default function SalesOrders({ initialTab = "sales-orders" }: SalesOrders
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-100 font-medium">
+                  <tbody className="divide-y divide-zinc-100">
                     {soTable.sorted().length === 0 ? (
                       <tr>
-                        <td colSpan={salesOrderColumns.length} className="px-4 py-8 text-center text-zinc-400 font-semibold">
+                        <td colSpan={salesOrderColumns.length} className="px-4 py-8 text-center text-xs font-semibold text-zinc-400">
                           No sales orders found matching search or filter criteria.
                         </td>
                       </tr>
                     ) : (
                       soTable.sorted().map((so) => (
-                        <tr key={so.id} className="hover:bg-zinc-50/80 transition-colors">
-                          <td className="px-3 py-3 font-mono font-bold text-zinc-900">{so.id}</td>
-                          <td className="px-3 py-3">
-                            <div className="font-bold text-zinc-900">{so.customer}</div>
-                            <div className="text-[10px] text-zinc-500">{so.customerGroup}</div>
+                        <tr key={so.id} className="hover:bg-zinc-50/60 transition-colors text-xs">
+                          <td style={{ width: `${soTable.colWidths.id}px` }} className="px-3 py-3 whitespace-nowrap font-mono font-bold text-zinc-900 truncate">
+                            {so.id}
                           </td>
-                          <td className="px-3 py-3">
-                            <span className="bg-zinc-100 font-mono text-[10px] font-bold px-2 py-0.5 rounded-md">
+                          <td style={{ width: `${soTable.colWidths.customer}px` }} className="px-3 py-3 truncate">
+                            <div className="font-semibold text-zinc-800 truncate">{so.customer}</div>
+                            <div className="text-[10px] font-mono text-zinc-400 truncate">{so.customerGroup}</div>
+                          </td>
+                          <td style={{ width: `${soTable.colWidths.warehouse}px` }} className="px-3 py-3 whitespace-nowrap truncate">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 text-zinc-700 truncate">
                               {so.warehouse}
                             </span>
                           </td>
-                          <td className="px-3 py-3">
-                            <span className="font-bold text-zinc-800">{so.stage}</span>
+                          <td style={{ width: `${soTable.colWidths.stage}px` }} className="px-3 py-3 whitespace-nowrap truncate">
+                            <span className="font-semibold text-zinc-800">{so.stage}</span>
                           </td>
-                          <td className="px-3 py-3">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${so.deliveryStatus === "Fully Delivered" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+                          <td style={{ width: `${soTable.colWidths.deliveryStatus}px` }} className="px-3 py-3 whitespace-nowrap truncate">
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${so.deliveryStatus === "Fully Delivered" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
                               {so.deliveryStatus || "Not Delivered"}
                             </span>
                           </td>
-                          <td className="px-3 py-3">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${so.billingStatus === "Fully Billed" ? "bg-blue-100 text-blue-900" : "bg-zinc-100 text-zinc-800"}`}>
+                          <td style={{ width: `${soTable.colWidths.billingStatus}px` }} className="px-3 py-3 whitespace-nowrap truncate">
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${so.billingStatus === "Fully Billed" ? "bg-blue-50 text-blue-800" : "bg-zinc-100 text-zinc-700"}`}>
                               {so.billingStatus || "Not Billed"}
                             </span>
                           </td>
-                          <td className="px-3 py-3 text-right font-mono font-bold text-zinc-950">
-                            ETB {so.amount.toLocaleString()}
+                          <td style={{ width: `${soTable.colWidths.amount}px` }} className="px-3 py-3 text-right font-mono font-bold text-zinc-900 whitespace-nowrap truncate">
+                            ETB {so.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                           </td>
-                          <td className="px-3 py-3 text-center">
+                          <td style={{ width: `${soTable.colWidths._actions}px` }} className="px-3 py-3 text-center whitespace-nowrap pr-4">
                             <button 
                               onClick={() => setSelectedOrder(so)}
-                              className="px-3 py-1 bg-zinc-900 text-white text-[10px] font-bold rounded-lg hover:bg-zinc-800 transition-all shadow-sm"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-900 hover:text-black bg-zinc-100 hover:bg-zinc-200 px-2.5 py-1 rounded-full transition-colors"
                             >
                               Inspect & Fulfill
                             </button>
@@ -658,39 +664,41 @@ export default function SalesOrders({ initialTab = "sales-orders" }: SalesOrders
 
         {/* TAB 2: QUOTATIONS */}
         {activeTab === "quotations" && (
-          <GlassCard className="p-5">
-            <FinanceTableToolbar
-              title="Pro-Forma Quotations Register"
-              subtitle={`Total: ${qtTable.sorted().length} active estimates`}
-              searchValue={qtSearch}
-              onSearchChange={setQtSearch}
-              searchPlaceholder="Search quotation ID or customer..."
-              filters={[
-                {
-                  value: qtStatusFilter,
-                  onChange: setQtStatusFilter,
-                  ariaLabel: "Filter by Status",
-                  options: [
-                    { value: "ALL", label: "All Statuses" },
-                    { value: "Quoted", label: "Status: Quoted" },
-                    { value: "Ordered", label: "Status: Ordered" },
-                  ],
-                },
-              ]}
-              actions={[
-                {
-                  label: "New Quote",
-                  onClick: () => setIsNewQuotationOpen(true),
-                  icon: <Plus className="size-4" />,
-                  variant: "primary",
-                },
-              ]}
-            />
+          <GlassCard className="flex flex-col overflow-hidden p-0">
+            <div className="px-6 pt-6">
+              <FinanceTableToolbar
+                title="Pro-Forma Quotations Register"
+                subtitle={`Total: ${qtTable.sorted().length} active estimates`}
+                searchValue={qtSearch}
+                onSearchChange={setQtSearch}
+                searchPlaceholder="Search quotation ID or customer..."
+                filters={[
+                  {
+                    value: qtStatusFilter,
+                    onChange: setQtStatusFilter,
+                    ariaLabel: "Filter by Status",
+                    options: [
+                      { value: "ALL", label: "All Statuses" },
+                      { value: "Quoted", label: "Status: Quoted" },
+                      { value: "Ordered", label: "Status: Ordered" },
+                    ],
+                  },
+                ]}
+                actions={[
+                  {
+                    label: "New Quote",
+                    onClick: () => setIsNewQuotationOpen(true),
+                    icon: <Plus className="size-4" />,
+                    variant: "primary",
+                  },
+                ]}
+              />
+            </div>
 
-            <div className="overflow-x-auto border border-zinc-200 rounded-2xl bg-white/80">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-zinc-100/80 border-b border-zinc-200 text-zinc-600 font-bold uppercase tracking-wider text-[10px]">
-                  <tr>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse table-fixed">
+                <thead>
+                  <tr className="border-b border-zinc-200/80 bg-zinc-50/80 text-[10px] font-black text-zinc-400 uppercase tracking-wider select-none">
                     {quotationColumns.map((col) => (
                       <ResizableTh
                         key={col.key}
@@ -708,41 +716,49 @@ export default function SalesOrders({ initialTab = "sales-orders" }: SalesOrders
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100 font-medium">
+                <tbody className="divide-y divide-zinc-100">
                   {qtTable.sorted().length === 0 ? (
                     <tr>
-                      <td colSpan={quotationColumns.length} className="px-4 py-8 text-center text-zinc-400 font-semibold">
+                      <td colSpan={quotationColumns.length} className="px-4 py-8 text-center text-xs font-semibold text-zinc-400">
                         No quotations found matching search or filter criteria.
                       </td>
                     </tr>
                   ) : (
                     qtTable.sorted().map((q) => (
-                      <tr key={q.id} className="hover:bg-zinc-50/80 transition-colors">
-                        <td className="px-3 py-3 font-mono font-bold text-zinc-900">{q.id}</td>
-                        <td className="px-3 py-3">
-                          <div className="font-bold text-zinc-900">{q.customer}</div>
-                          <div className="text-[10px] text-zinc-500 line-clamp-1">{q.desc}</div>
+                      <tr key={q.id} className="hover:bg-zinc-50/60 transition-colors text-xs">
+                        <td style={{ width: `${qtTable.colWidths.id}px` }} className="px-3 py-3 whitespace-nowrap font-mono font-bold text-zinc-900 truncate">
+                          {q.id}
                         </td>
-                        <td className="px-3 py-3 font-mono text-[10px] font-bold text-zinc-700">{q.warehouse}</td>
-                        <td className="px-3 py-3 text-zinc-600 font-mono">{q.validTill}</td>
-                        <td className="px-3 py-3">
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${q.status === "Ordered" ? "bg-emerald-100 text-emerald-900" : q.status === "Quoted" ? "bg-blue-100 text-blue-900" : "bg-zinc-200 text-zinc-800"}`}>
+                        <td style={{ width: `${qtTable.colWidths.customer}px` }} className="px-3 py-3 truncate">
+                          <div className="font-semibold text-zinc-800 truncate">{q.customer}</div>
+                          <div className="text-[10px] font-mono text-zinc-400 truncate">{q.desc}</div>
+                        </td>
+                        <td style={{ width: `${qtTable.colWidths.warehouse}px` }} className="px-3 py-3 whitespace-nowrap truncate">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 text-zinc-700 truncate">
+                            {q.warehouse}
+                          </span>
+                        </td>
+                        <td style={{ width: `${qtTable.colWidths.validTill}px` }} className="px-3 py-3 font-mono text-zinc-700 whitespace-nowrap truncate">
+                          {q.validTill}
+                        </td>
+                        <td style={{ width: `${qtTable.colWidths.status}px` }} className="px-3 py-3 whitespace-nowrap truncate">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${q.status === "Ordered" ? "bg-emerald-50 text-emerald-800" : q.status === "Quoted" ? "bg-blue-50 text-blue-800" : "bg-zinc-100 text-zinc-700"}`}>
                             {q.status}
                           </span>
                         </td>
-                        <td className="px-3 py-3 text-right font-mono font-bold text-zinc-950">
-                          ETB {q.amount.toLocaleString()}
+                        <td style={{ width: `${qtTable.colWidths.amount}px` }} className="px-3 py-3 text-right font-mono font-bold text-zinc-900 whitespace-nowrap truncate">
+                          ETB {q.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                         </td>
-                        <td className="px-3 py-3 text-center">
+                        <td style={{ width: `${qtTable.colWidths._actions}px` }} className="px-3 py-3 text-center whitespace-nowrap pr-4">
                           {q.status !== "Ordered" ? (
                             <button 
                               onClick={() => handleConvertQuotation(q.id)}
-                              className="px-3 py-1 bg-emerald-600 text-white text-[10px] font-bold rounded-lg hover:bg-emerald-700 transition-colors flex items-center gap-1 mx-auto shadow-sm"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded-full transition-colors mx-auto shadow-sm"
                             >
                               <Check className="size-3" /> Convert to Sales Order
                             </button>
                           ) : (
-                            <span className="text-[10px] font-bold text-emerald-700 flex items-center justify-center gap-1">
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
                               <CheckCircle2 className="size-3" /> Converted
                             </span>
                           )}
@@ -758,32 +774,34 @@ export default function SalesOrders({ initialTab = "sales-orders" }: SalesOrders
 
         {/* TAB 3: DELIVERY NOTES */}
         {activeTab === "delivery-notes" && (
-          <GlassCard className="p-5">
-            <FinanceTableToolbar
-              title="Delivery & Dispatch Register"
-              subtitle={`Total: ${dnTable.sorted().length} dispatched notes`}
-              searchValue={dnSearch}
-              onSearchChange={setDnSearch}
-              searchPlaceholder="Search DN ID, Order ID, driver..."
-              filters={[
-                {
-                  value: dnWhFilter,
-                  onChange: setDnWhFilter,
-                  ariaLabel: "Filter by Warehouse",
-                  options: [
-                    { value: "ALL", label: "All Warehouses" },
-                    { value: "WH1", label: "WH1 - Export Hub" },
-                    { value: "WH2", label: "WH2 - Vet Imports" },
-                    { value: "WH3", label: "WH3 - Feed & Vet" },
-                  ],
-                },
-              ]}
-            />
+          <GlassCard className="flex flex-col overflow-hidden p-0">
+            <div className="px-6 pt-6">
+              <FinanceTableToolbar
+                title="Delivery & Dispatch Register"
+                subtitle={`Total: ${dnTable.sorted().length} dispatched notes`}
+                searchValue={dnSearch}
+                onSearchChange={setDnSearch}
+                searchPlaceholder="Search DN ID, Order ID, driver..."
+                filters={[
+                  {
+                    value: dnWhFilter,
+                    onChange: setDnWhFilter,
+                    ariaLabel: "Filter by Warehouse",
+                    options: [
+                      { value: "ALL", label: "All Warehouses" },
+                      { value: "WH1", label: "WH1 - Export Hub" },
+                      { value: "WH2", label: "WH2 - Vet Imports" },
+                      { value: "WH3", label: "WH3 - Feed & Vet" },
+                    ],
+                  },
+                ]}
+              />
+            </div>
 
-            <div className="overflow-x-auto border border-zinc-200 rounded-2xl bg-white/80">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-zinc-100/80 border-b border-zinc-200 text-zinc-600 font-bold uppercase tracking-wider text-[10px]">
-                  <tr>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse table-fixed">
+                <thead>
+                  <tr className="border-b border-zinc-200/80 bg-zinc-50/80 text-[10px] font-black text-zinc-400 uppercase tracking-wider select-none">
                     {deliveryNoteColumns.map((col) => (
                       <ResizableTh
                         key={col.key}
@@ -801,31 +819,41 @@ export default function SalesOrders({ initialTab = "sales-orders" }: SalesOrders
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100 font-medium">
+                <tbody className="divide-y divide-zinc-100">
                   {dnTable.sorted().length === 0 ? (
                     <tr>
-                      <td colSpan={deliveryNoteColumns.length} className="px-4 py-8 text-center text-zinc-400 font-semibold">
+                      <td colSpan={deliveryNoteColumns.length} className="px-4 py-8 text-center text-xs font-semibold text-zinc-400">
                         No delivery notes recorded matching search or filter criteria.
                       </td>
                     </tr>
                   ) : (
                     dnTable.sorted().map((dn) => (
-                      <tr key={dn.id} className="hover:bg-zinc-50/80 transition-colors">
-                        <td className="px-3 py-3 font-mono font-bold text-zinc-900">{dn.id}</td>
-                        <td className="px-3 py-3 font-mono text-zinc-600">{dn.salesOrderId}</td>
-                        <td className="px-3 py-3 font-bold text-zinc-900">{dn.customer}</td>
-                        <td className="px-3 py-3 font-mono text-[10px] font-bold text-zinc-700">{dn.warehouse}</td>
-                        <td className="px-3 py-3">
-                          <div className="font-semibold text-zinc-800">{dn.driverName || "Standard Courier"}</div>
-                          <div className="text-[10px] font-mono text-zinc-400">{dn.vehicleReg}</div>
+                      <tr key={dn.id} className="hover:bg-zinc-50/60 transition-colors text-xs">
+                        <td style={{ width: `${dnTable.colWidths.id}px` }} className="px-3 py-3 whitespace-nowrap font-mono font-bold text-zinc-900 truncate">
+                          {dn.id}
                         </td>
-                        <td className="px-3 py-3">
-                          <span className="bg-emerald-50 text-emerald-800 font-mono text-[10px] font-bold px-2 py-0.5 rounded-md border border-emerald-200">
+                        <td style={{ width: `${dnTable.colWidths.salesOrderId}px` }} className="px-3 py-3 font-mono text-zinc-600 whitespace-nowrap truncate">
+                          {dn.salesOrderId}
+                        </td>
+                        <td style={{ width: `${dnTable.colWidths.customer}px` }} className="px-3 py-3 truncate">
+                          <div className="font-semibold text-zinc-800 truncate">{dn.customer}</div>
+                        </td>
+                        <td style={{ width: `${dnTable.colWidths.warehouse}px` }} className="px-3 py-3 whitespace-nowrap truncate">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 text-zinc-700 truncate">
+                            {dn.warehouse}
+                          </span>
+                        </td>
+                        <td style={{ width: `${dnTable.colWidths.driverName}px` }} className="px-3 py-3 truncate">
+                          <div className="font-semibold text-zinc-800 truncate">{dn.driverName || "Standard Courier"}</div>
+                          <div className="text-[10px] font-mono text-zinc-400 truncate">{dn.vehicleReg}</div>
+                        </td>
+                        <td style={{ width: `${dnTable.colWidths.journalEntryId}px` }} className="px-3 py-3 whitespace-nowrap truncate">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/60 truncate">
                             {dn.journalEntryId || "JE-POSTED"}
                           </span>
                         </td>
-                        <td className="px-3 py-3 text-right font-mono font-bold text-zinc-950">
-                          ETB {dn.totalValue.toLocaleString()}
+                        <td style={{ width: `${dnTable.colWidths.totalValue}px` }} className="px-3 py-3 text-right font-mono font-bold text-zinc-900 whitespace-nowrap truncate pr-4">
+                          ETB {dn.totalValue.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                         </td>
                       </tr>
                     ))

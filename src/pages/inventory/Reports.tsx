@@ -30,6 +30,19 @@ import { GlassCard } from "@/components/GlassCard"
 import { SubPageNav } from "@/components/SubPageNav"
 import { navSections, getSectionChildren } from "@/lib/nav-config"
 import { useFeedback } from "@/context/FeedbackContext"
+import { FinanceTableToolbar } from "@/components/FinanceTableToolbar"
+import { useResizableTable, ResizableTh, type TableColumn } from "@/components/ResizableTable"
+
+const reportMovementColumns: TableColumn[] = [
+  { key: "id", label: "Log ID", align: "left" },
+  { key: "date", label: "Timestamp", align: "left" },
+  { key: "product", label: "Material / Product", align: "left" },
+  { key: "sku", label: "SKU", align: "left" },
+  { key: "type", label: "Action Type", align: "left" },
+  { key: "qty", label: "Quantity", align: "right" },
+  { key: "warehouse", label: "Site Location", align: "left" },
+  { key: "operator", label: "Operator", align: "left" },
+]
 
 const fade = { hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0, transition: { duration: 0.3 } } }
 const stagger = { visible: { transition: { staggerChildren: 0.05 } } }
@@ -87,6 +100,17 @@ export default function Reports() {
     const matchesWH = selectedWarehouse === "ALL" || m.warehouse.includes(selectedWarehouse)
     
     return matchesSearch && matchesType && matchesWH
+  })
+
+  const movementTable = useResizableTable(reportMovementColumns, filteredMovements, {
+    id: 110,
+    date: 120,
+    product: 220,
+    sku: 140,
+    type: 120,
+    qty: 120,
+    warehouse: 160,
+    operator: 140,
   })
 
   // Export handlers
@@ -463,112 +487,87 @@ export default function Reports() {
         </div>
 
         {/* -------------------- ROW 3: DETAILED STOCK MOVEMENT AUDIT TABLE -------------------- */}
-        <GlassCard className="p-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 border-b border-zinc-150/40 pb-4">
-            <div>
-              <h3 className="text-xs font-black text-zinc-900 uppercase tracking-tight">Stock Movement Audit Log</h3>
-              <p className="text-[11px] font-semibold text-zinc-400">Filterable list of ledger receipts, dispatches, adjustments, and movements</p>
-            </div>
-            
-            {/* Filters Dock */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              
-              {/* Search Bar */}
-              <div className="flex items-center gap-2 bg-white/60 border border-zinc-200/60 rounded-full px-3.5 py-1.5 w-full sm:w-auto">
-                <Search className="size-3.5 text-zinc-400 shrink-0" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search item, SKU..."
-                  className="bg-transparent text-xs text-zinc-900 placeholder:text-zinc-400 outline-none max-w-[130px] font-medium"
-                />
-                {searchQuery && (
-                  <button onClick={() => setSearchQuery("")}>
-                    <X className="size-3 text-zinc-400" />
-                  </button>
-                )}
-              </div>
+        <div className="space-y-4">
+          <FinanceTableToolbar
+            title="Stock Movement Audit Log"
+            subtitle={`${filteredMovements.length} audit entries matching active filters`}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            searchPlaceholder="Search item, SKU, or ID..."
+            tabs={[
+              { id: "ALL", label: "All Actions" },
+              { id: "Received", label: "Received" },
+              { id: "Shipped", label: "Shipped" },
+              { id: "Adjusted", label: "Adjusted" },
+              { id: "Transferred", label: "Transferred" },
+            ]}
+            activeTab={movementFilter}
+            onTabChange={(id) => setMovementFilter(id as any)}
+            columns={reportMovementColumns}
+            visibleColumns={movementTable.visibleColumns}
+            onToggleColumn={movementTable.toggleColumn}
+            onResetColumns={movementTable.resetColumns}
+            exportAction={{
+              label: "Export Log",
+              onExportCSV: () => handleExport("CSV", "Stock Movement Log"),
+              onExportPDF: () => handleExport("PDF", "Stock Movement Log"),
+            }}
+          />
 
-              {/* Action Type Selector */}
-              <div className="flex items-center gap-1.5 bg-white/60 border border-zinc-200/60 rounded-full px-3 py-1.5 w-full sm:w-auto">
-                <Filter className="size-3.5 text-zinc-400 shrink-0" />
-                <select
-                  value={movementFilter}
-                  onChange={(e) => setMovementFilter(e.target.value as any)}
-                  className="bg-transparent text-[10px] font-black text-zinc-700 outline-none pr-1 cursor-pointer uppercase"
-                >
-                  <option value="ALL">All Actions</option>
-                  <option value="Received">Received</option>
-                  <option value="Shipped">Shipped</option>
-                  <option value="Adjusted">Adjusted</option>
-                  <option value="Transferred">Transferred</option>
-                </select>
-              </div>
-
-              {/* Download Log button */}
-              <button
-                onClick={() => handleExport("CSV", "Stock Movement Log")}
-                className="flex items-center gap-1.5 px-4 h-[34px] rounded-full bg-zinc-950 hover:bg-zinc-900 text-white text-[10px] font-black uppercase tracking-wider"
-              >
-                <Download className="size-3.5" /> CSV
-              </button>
-            </div>
-          </div>
-
-          {/* Table view */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-zinc-150/60 text-[10px] font-black text-zinc-400 uppercase tracking-widest">
-                  <th className="py-3 px-4">Log ID</th>
-                  <th className="py-3 px-4">Timestamp</th>
-                  <th className="py-3 px-4">Material / Product</th>
-                  <th className="py-3 px-4">SKU</th>
-                  <th className="py-3 px-4">Action Type</th>
-                  <th className="py-3 px-4 text-right">Quantity</th>
-                  <th className="py-3 px-4">Site Location</th>
-                  <th className="py-3 px-4">Operator</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 text-xs font-semibold text-zinc-800">
-                {filteredMovements.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="text-center py-12 text-zinc-400 font-bold uppercase text-[10px] tracking-widest">
-                      No matching audit records located.
-                    </td>
+          <GlassCard className="p-0 overflow-hidden border border-white/65 shadow-md">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-black/[0.02] border-b border-zinc-200/40 text-[10px] font-black tracking-wider text-zinc-400 uppercase select-none">
+                    <ResizableTh column={reportMovementColumns[0]} width={movementTable.columnWidths.id} onResize={movementTable.handleResize} sortField={movementTable.sortField} sortDirection={movementTable.sortDirection} onSort={movementTable.handleSort} />
+                    <ResizableTh column={reportMovementColumns[1]} width={movementTable.columnWidths.date} onResize={movementTable.handleResize} sortField={movementTable.sortField} sortDirection={movementTable.sortDirection} onSort={movementTable.handleSort} />
+                    <ResizableTh column={reportMovementColumns[2]} width={movementTable.columnWidths.product} onResize={movementTable.handleResize} sortField={movementTable.sortField} sortDirection={movementTable.sortDirection} onSort={movementTable.handleSort} />
+                    <ResizableTh column={reportMovementColumns[3]} width={movementTable.columnWidths.sku} onResize={movementTable.handleResize} sortField={movementTable.sortField} sortDirection={movementTable.sortDirection} onSort={movementTable.handleSort} />
+                    <ResizableTh column={reportMovementColumns[4]} width={movementTable.columnWidths.type} onResize={movementTable.handleResize} sortField={movementTable.sortField} sortDirection={movementTable.sortDirection} onSort={movementTable.handleSort} />
+                    <ResizableTh column={reportMovementColumns[5]} width={movementTable.columnWidths.qty} onResize={movementTable.handleResize} sortField={movementTable.sortField} sortDirection={movementTable.sortDirection} onSort={movementTable.handleSort} />
+                    <ResizableTh column={reportMovementColumns[6]} width={movementTable.columnWidths.warehouse} onResize={movementTable.handleResize} sortField={movementTable.sortField} sortDirection={movementTable.sortDirection} onSort={movementTable.handleSort} />
+                    <ResizableTh column={reportMovementColumns[7]} width={movementTable.columnWidths.operator} onResize={movementTable.handleResize} sortField={movementTable.sortField} sortDirection={movementTable.sortDirection} onSort={movementTable.handleSort} />
                   </tr>
-                ) : (
-                  filteredMovements.map((log) => {
-                    let typeBadge = "bg-green-50 text-green-700 border-green-200"
-                    if (log.type === "Shipped") typeBadge = "bg-zinc-100 text-zinc-600 border-zinc-200"
-                    if (log.type === "Adjusted") typeBadge = "bg-black text-white border-black"
-                    if (log.type === "Transferred") typeBadge = "bg-zinc-150 text-zinc-700 border-zinc-200"
+                </thead>
+                <tbody className="divide-y divide-zinc-150/40 text-xs font-semibold text-zinc-800">
+                  {movementTable.sortedData.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="text-center py-12 text-zinc-400 font-bold uppercase text-[10px] tracking-widest">
+                        No matching audit records located.
+                      </td>
+                    </tr>
+                  ) : (
+                    movementTable.sortedData.map((log) => {
+                      let typeBadge = "bg-green-50 text-green-700 border-green-200"
+                      if (log.type === "Shipped") typeBadge = "bg-zinc-100 text-zinc-600 border-zinc-200"
+                      if (log.type === "Adjusted") typeBadge = "bg-black text-white border-black"
+                      if (log.type === "Transferred") typeBadge = "bg-zinc-150 text-zinc-700 border-zinc-200"
 
-                    return (
-                      <tr key={log.id} className="hover:bg-zinc-50/50 transition-colors">
-                        <td className="py-3 px-4 font-mono font-black text-zinc-400 text-[11px] uppercase">{log.id}</td>
-                        <td className="py-3 px-4 font-mono text-[11px] text-zinc-500">{log.date}</td>
-                        <td className="py-3 px-4 font-black text-zinc-950">{log.product}</td>
-                        <td className="py-3 px-4 font-mono text-zinc-500 text-[11px] uppercase">{log.sku}</td>
-                        <td className="py-3 px-4">
-                          <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${typeBadge}`}>
-                            {log.type}
-                          </span>
-                        </td>
-                        <td className={`py-3 px-4 text-right font-mono font-black ${log.qty < 0 ? "text-zinc-800" : "text-zinc-950"}`}>
-                          {log.qty > 0 ? "+" : ""}{log.qty.toLocaleString()} <span className="text-[9px] font-normal font-sans text-zinc-400">{log.unit}</span>
-                        </td>
-                        <td className="py-3 px-4 font-black text-zinc-600 text-[11px]">{log.warehouse}</td>
-                        <td className="py-3 px-4 font-semibold text-zinc-500">{log.operator}</td>
-                      </tr>
-                    )
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </GlassCard>
+                      return (
+                        <tr key={log.id} className="hover:bg-zinc-50/50 transition-colors">
+                          <td className="py-3 px-4 font-mono font-black text-zinc-400 text-[11px] uppercase">{log.id}</td>
+                          <td className="py-3 px-4 font-mono text-[11px] text-zinc-500">{log.date}</td>
+                          <td className="py-3 px-4 font-black text-zinc-950">{log.product}</td>
+                          <td className="py-3 px-4 font-mono text-zinc-500 text-[11px] uppercase">{log.sku}</td>
+                          <td className="py-3 px-4">
+                            <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${typeBadge}`}>
+                              {log.type}
+                            </span>
+                          </td>
+                          <td className={`py-3 px-4 text-right font-mono font-black ${log.qty < 0 ? "text-zinc-800" : "text-zinc-950"}`}>
+                            {log.qty > 0 ? "+" : ""}{log.qty.toLocaleString()} <span className="text-[9px] font-normal font-sans text-zinc-400">{log.unit}</span>
+                          </td>
+                          <td className="py-3 px-4 font-black text-zinc-600 text-[11px]">{log.warehouse}</td>
+                          <td className="py-3 px-4 font-semibold text-zinc-500">{log.operator}</td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </GlassCard>
+        </div>
       </motion.div>
     </div>
   )

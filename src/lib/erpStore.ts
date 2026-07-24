@@ -39,6 +39,8 @@ export interface Product {
   warehouse: string
   warehouseName?: string
   quantity: number
+  reorderLevel?: number
+  valuationRate?: number
   unit: string
   unitCost: number
   sellingPrice: number
@@ -49,6 +51,50 @@ export interface Product {
   batches: BatchInfo[]
   origin: string
   supplierName: string
+}
+
+export type TransferStatus = "Issued" | "Received" | "Discrepancy"
+
+export interface TransferLineItem {
+  line_no: number
+  item: string
+  UOM: string
+  quantity: number
+  remark?: string
+}
+
+export interface Transfer {
+  reference_number: string
+  from_warehouse: string
+  to_warehouse: string
+  status: TransferStatus
+  line_items: TransferLineItem[]
+  total_quantity: number
+  issued_by?: string
+  issued_at?: string
+  received_by?: string
+  received_at?: string
+  discrepancy_remark?: string
+  issued_signature?: string
+  received_signature?: string
+  date: string
+  journalEntryId?: string
+}
+
+export interface StockMovementLog {
+  id: string
+  date: string
+  type: "TRANSFER" | "ADJUSTMENT" | "RECEIPT" | "FULFILLMENT"
+  productId?: string
+  productName: string
+  sku?: string
+  fromWarehouse?: string
+  toWarehouse?: string
+  qty: number
+  unit: string
+  reference: string
+  journalEntryId?: string
+  remarks?: string
 }
 
 export interface SalesOrderItem {
@@ -262,15 +308,82 @@ const initialDeliveryNotes: DeliveryNote[] = [
   }
 ]
 
+const initialTransfers: Transfer[] = [
+  {
+    reference_number: "TR-0001",
+    from_warehouse: "WH1",
+    to_warehouse: "WH2",
+    status: "Received",
+    date: "2026-07-15",
+    line_items: [
+      { line_no: 1, item: "Oxytetracycline 20% LA Injectable (100ml)", UOM: "vials", quantity: 50, remark: "Urgent restocking for batch QA" }
+    ],
+    total_quantity: 50,
+    issued_by: "Noah",
+    issued_at: "2026-07-15 09:30",
+    issued_signature: "Noah T.",
+    received_by: "Sophia",
+    received_at: "2026-07-15 14:45",
+    received_signature: "Sophia R."
+  },
+  {
+    reference_number: "TR-0002",
+    from_warehouse: "WH2",
+    to_warehouse: "WH3",
+    status: "Issued",
+    date: "2026-07-19",
+    line_items: [
+      { line_no: 1, item: "Amoxicillin Trihydrate 50% Soluble Powder", UOM: "tins (1kg)", quantity: 20, remark: "Standard replenishment" }
+    ],
+    total_quantity: 20,
+    issued_by: "Sophia",
+    issued_at: "2026-07-19 11:15",
+    issued_signature: "Sophia R."
+  }
+]
+
+const initialStockMovements: StockMovementLog[] = [
+  {
+    id: "SM-101",
+    date: "2026-07-15",
+    type: "TRANSFER",
+    productName: "Oxytetracycline 20% LA Injectable (100ml)",
+    fromWarehouse: "WH1",
+    toWarehouse: "WH2",
+    qty: 50,
+    unit: "vials",
+    reference: "TR-0001",
+    remarks: "Inter-warehouse Transfer Completed"
+  },
+  {
+    id: "SM-102",
+    date: "2026-07-18",
+    type: "FULFILLMENT",
+    productName: "Grade 1 Yirgacheffe Arabica Coffee Beans",
+    fromWarehouse: "WH1",
+    qty: 50,
+    unit: "bags (60kg)",
+    reference: "DN-2026-001",
+    journalEntryId: "JE-2026-090",
+    remarks: "Sales Dispatch to Hamburg Coffee Importers"
+  }
+]
+
 class ErpStore {
   private warehouses: Warehouse[] = warehousesData as Warehouse[]
-  private products: Product[] = inventoryProductsData as Product[]
+  private products: Product[] = (inventoryProductsData as any[]).map((p) => ({
+    ...p,
+    reorderLevel: p.reorderLevel || 100,
+    valuationRate: p.unitCost || 1000
+  })) as Product[]
   private salesOrders: SalesOrder[] = salesOrdersData as SalesOrder[]
   private purchaseOrders: PurchaseOrder[] = purchaseOrdersData as PurchaseOrder[]
   private customers: Customer[] = customersData as Customer[]
   private suppliers: Supplier[] = suppliersData as Supplier[]
   private quotations: Quotation[] = initialQuotations
   private deliveryNotes: DeliveryNote[] = initialDeliveryNotes
+  private transfers: Transfer[] = initialTransfers
+  private stockMovements: StockMovementLog[] = initialStockMovements
 
   private listeners = new Set<() => void>()
 
@@ -291,6 +404,8 @@ class ErpStore {
         if (parsed.suppliers) this.suppliers = parsed.suppliers
         if (parsed.quotations) this.quotations = parsed.quotations
         if (parsed.deliveryNotes) this.deliveryNotes = parsed.deliveryNotes
+        if (parsed.transfers) this.transfers = parsed.transfers
+        if (parsed.stockMovements) this.stockMovements = parsed.stockMovements
       }
     } catch {
       // Ignore
@@ -310,6 +425,8 @@ class ErpStore {
           suppliers: this.suppliers,
           quotations: this.quotations,
           deliveryNotes: this.deliveryNotes,
+          transfers: this.transfers,
+          stockMovements: this.stockMovements,
         })
       )
     } catch {
@@ -374,6 +491,197 @@ class ErpStore {
 
   public getDeliveryNotes(): DeliveryNote[] {
     return [...this.deliveryNotes]
+  }
+
+  public getTransfers(): Transfer[] {
+    return [...this.transfers]
+  }
+
+  public getStockMovements(): StockMovementLog[] {
+    return [...this.stockMovements]
+  }
+
+  // Inter-Warehouse Transfer Execution
+  public addStockTransfer(transfer: Transfer): { success: boolean; journalEntryId?: string } {
+    let transferVal = 0
+
+    // Deduct stock from origin warehouse and add to destination breakdown
+    transfer.line_items.forEach((item) => {
+      const prod = this.products.find(
+        (p) => p.name.toLowerCase().includes(item.item.toLowerCase()) || item.item.toLowerCase().includes(p.name.toLowerCase())
+      )
+      const valuation = prod ? prod.unitCost : 1000
+      transferVal += item.quantity * valuation
+
+      if (prod) {
+        const updatedBreakdown = prod.stockBreakdown.map((sb) => {
+          if (sb.warehouse === transfer.from_warehouse) {
+            return { ...sb, qty: Math.max(0, sb.qty - item.quantity) }
+          }
+          if (sb.warehouse === transfer.to_warehouse) {
+            return { ...sb, qty: sb.qty + item.quantity }
+          }
+          return sb
+        })
+
+        // Ensure destination warehouse exists in breakdown
+        if (!updatedBreakdown.some((sb) => sb.warehouse === transfer.to_warehouse)) {
+          updatedBreakdown.push({ warehouse: transfer.to_warehouse, qty: item.quantity })
+        }
+
+        this.updateProduct(prod.id, {
+          stockBreakdown: updatedBreakdown,
+        })
+      }
+
+      // Record Stock Movement Log
+      this.stockMovements.unshift({
+        id: `SM-${Date.now().toString().slice(-4)}`,
+        date: transfer.date || new Date().toISOString().split("T")[0],
+        type: "TRANSFER",
+        productId: prod?.id,
+        productName: item.item,
+        fromWarehouse: transfer.from_warehouse,
+        toWarehouse: transfer.to_warehouse,
+        qty: item.quantity,
+        unit: item.UOM,
+        reference: transfer.reference_number,
+        remarks: item.remark || `Transfer from ${transfer.from_warehouse} to ${transfer.to_warehouse}`,
+      })
+    })
+
+    // Post Double-Entry Journal Voucher in Finance Store for inter-warehouse inventory asset transfer
+    const stockAcc = financeStore.getAccounts().find((a) => a.code === "1010" || a.code === "1410" || a.name.includes("Stock")) || financeStore.getAccounts()[0]
+    let jeId: string | undefined = undefined
+
+    if (stockAcc && transferVal > 0) {
+      const postRes = financeStore.postJournalEntry(
+        {
+          entry_date: transfer.date || new Date().toISOString().split("T")[0],
+          description: `Inter-Warehouse Inventory Asset Transfer ${transfer.reference_number} (${transfer.from_warehouse} → ${transfer.to_warehouse})`,
+          source_type: "Warehouse Transfer",
+          source_id: transfer.reference_number,
+          created_by: transfer.issued_by || "Warehouse Store Manager",
+          currency: "ETB",
+          exchange_rate: 1.0,
+        },
+        [
+          { account_id: stockAcc.id, debit_amount: transferVal, credit_amount: 0, warehouse_id: transfer.to_warehouse },
+          { account_id: stockAcc.id, debit_amount: 0, credit_amount: transferVal, warehouse_id: transfer.from_warehouse },
+        ]
+      )
+      if (postRes.success && postRes.entry) {
+        jeId = postRes.entry.id
+        transfer.journalEntryId = jeId
+      }
+    }
+
+    this.transfers.unshift(transfer)
+    this.notify()
+    return { success: true, journalEntryId: jeId }
+  }
+
+  public updateTransferStatus(refNum: string, status: TransferStatus, receivedBy?: string, remark?: string) {
+    const todayStr = new Date().toISOString().replace("T", " ").substring(0, 16)
+    this.transfers = this.transfers.map((t) => {
+      if (t.reference_number !== refNum) return t
+      return {
+        ...t,
+        status,
+        received_by: receivedBy || t.received_by,
+        received_at: todayStr,
+        discrepancy_remark: remark || t.discrepancy_remark,
+      }
+    })
+    this.notify()
+  }
+
+  // Stock Adjustment (Physical Count Audit & Valuation Adjustment with GL Journal Voucher)
+  public adjustStock(
+    productId: string,
+    warehouse: string,
+    newQty: number,
+    reason: string
+  ): { success: boolean; error?: string; journalEntryId?: string } {
+    const prod = this.products.find((p) => p.id === productId)
+    if (!prod) return { success: false, error: "Product not found" }
+
+    const currentWQty = prod.stockBreakdown.find((sb) => sb.warehouse === warehouse)?.qty ?? prod.quantity
+    const delta = newQty - currentWQty
+    if (delta === 0) return { success: true }
+
+    const unitCost = prod.unitCost || 1000
+    const adjustmentVal = Math.abs(delta) * unitCost
+
+    // Update Product Stock Breakdown & Total
+    let updatedBreakdown = prod.stockBreakdown.map((sb) =>
+      sb.warehouse === warehouse ? { ...sb, qty: newQty } : sb
+    )
+    if (!updatedBreakdown.some((sb) => sb.warehouse === warehouse)) {
+      updatedBreakdown.push({ warehouse, qty: newQty })
+    }
+
+    const newTotalQty = updatedBreakdown.reduce((sum, sb) => sum + sb.qty, 0)
+    const newStatus = newTotalQty === 0 ? "Out of Stock" : newTotalQty < (prod.reorderLevel || 100) ? "Low Stock" : "In Stock"
+
+    this.updateProduct(productId, {
+      quantity: newTotalQty,
+      stockBreakdown: updatedBreakdown,
+      status: newStatus,
+    })
+
+    // Post GL Journal Entry for Stock Gain/Loss
+    // Accounts: 1410 Stock In Hand, 5000/5010 Cost of Goods Sold / Inventory Adjustment Loss/Gain
+    const stockAcc = financeStore.getAccounts().find((a) => a.code === "1410" || a.code === "1010" || a.name.includes("Stock")) || financeStore.getAccounts()[0]
+    const adjAcc = financeStore.getAccounts().find((a) => a.code === "5000" || a.code === "5100" || a.account_type === "Expense") || financeStore.getAccounts()[1]
+
+    let jeId: string | undefined = undefined
+    if (stockAcc && adjAcc && adjustmentVal > 0) {
+      const isGain = delta > 0
+      const postRes = financeStore.postJournalEntry(
+        {
+          entry_date: new Date().toISOString().split("T")[0],
+          description: `Stock Adjustment Audit for ${prod.name} (${warehouse}): ${isGain ? "Gain" : "Write-off/Loss"} of ${Math.abs(delta)} ${prod.unit} - Reason: ${reason}`,
+          source_type: "Warehouse Transfer",
+          source_id: `ADJ-${prod.id}`,
+          created_by: "Inventory Control Auditor",
+          currency: "ETB",
+          exchange_rate: 1.0,
+        },
+        isGain
+          ? [
+              { account_id: stockAcc.id, debit_amount: adjustmentVal, credit_amount: 0, warehouse_id: warehouse },
+              { account_id: adjAcc.id, debit_amount: 0, credit_amount: adjustmentVal, warehouse_id: warehouse },
+            ]
+          : [
+              { account_id: adjAcc.id, debit_amount: adjustmentVal, credit_amount: 0, warehouse_id: warehouse },
+              { account_id: stockAcc.id, debit_amount: 0, credit_amount: adjustmentVal, warehouse_id: warehouse },
+            ]
+      )
+      if (postRes.success && postRes.entry) {
+        jeId = postRes.entry.id
+      }
+    }
+
+    // Log Stock Movement
+    this.stockMovements.unshift({
+      id: `SM-${Date.now().toString().slice(-4)}`,
+      date: new Date().toISOString().split("T")[0],
+      type: "ADJUSTMENT",
+      productId: prod.id,
+      productName: prod.name,
+      sku: prod.sku,
+      fromWarehouse: delta < 0 ? warehouse : undefined,
+      toWarehouse: delta > 0 ? warehouse : undefined,
+      qty: Math.abs(delta),
+      unit: prod.unit,
+      reference: `ADJ-${prod.id}`,
+      journalEntryId: jeId,
+      remarks: `Reason: ${reason}`,
+    })
+
+    this.notify()
+    return { success: true, journalEntryId: jeId }
   }
 
   // Actions - Products

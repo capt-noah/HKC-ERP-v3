@@ -20,34 +20,21 @@ import {
 } from "lucide-react"
 import { GlassCard } from "@/components/GlassCard"
 import { useFeedback } from "@/context/FeedbackContext"
+import { useErpStore, type Transfer, type TransferLineItem, type TransferStatus } from "@/lib/erpStore"
+import { FinanceTableToolbar } from "@/components/FinanceTableToolbar"
+import { useResizableTable, ResizableTh, type TableColumn } from "@/components/ResizableTable"
 
-// --- TYPES ---
-export type TransferStatus = "Issued" | "Received" | "Discrepancy"
+export type { TransferStatus, TransferLineItem, Transfer }
 
-export interface TransferLineItem {
-  line_no: number
-  item: string
-  UOM: string
-  quantity: number
-  remark?: string
-}
-
-export interface Transfer {
-  reference_number: string
-  from_warehouse: string
-  to_warehouse: string
-  status: TransferStatus
-  line_items: TransferLineItem[]
-  total_quantity: number
-  issued_by?: string
-  issued_at?: string
-  received_by?: string
-  received_at?: string
-  discrepancy_remark?: string
-  issued_signature?: string // Simulated signature graphic text/style
-  received_signature?: string
-  date: string
-}
+const transferColumns: TableColumn[] = [
+  { key: "reference_number", label: "TIN / Ref No.", align: "left" },
+  { key: "from_warehouse", label: "Sender Warehouse", align: "left" },
+  { key: "to_warehouse", label: "Receiver Warehouse", align: "left" },
+  { key: "total_quantity", label: "Total Quantity", align: "right" },
+  { key: "date", label: "Initiation Date", align: "left" },
+  { key: "status", label: "Transfer Status", align: "center" },
+  { key: "_actions", label: "Actions", align: "center", noSort: true },
+]
 
 interface MockUser {
   name: string
@@ -78,82 +65,16 @@ const MOCK_USERS: MockUser[] = [
   { name: "Liam", role: "Store Manager", warehouse: "WH3", signature: "Liam O." },
 ]
 
-const INITIAL_TRANSFERS: Transfer[] = [
-  {
-    reference_number: "TR-0001",
-    from_warehouse: "WH1",
-    to_warehouse: "WH2",
-    status: "Received",
-    date: "2026-07-15",
-    line_items: [
-      { line_no: 1, item: "Lidocaine HCl Monohydrate", UOM: "Carton", quantity: 50, remark: "Urgent restocking for batch QA" },
-      { line_no: 2, item: "Epinephrine Ephedrine Sol.", UOM: "Carton", quantity: 10, remark: "Secure delivery" }
-    ],
-    total_quantity: 60,
-    issued_by: "Noah",
-    issued_at: "2026-07-15 09:30",
-    issued_signature: "Noah T.",
-    received_by: "Sophia",
-    received_at: "2026-07-15 14:45",
-    received_signature: "Sophia R."
-  },
-  {
-    reference_number: "TR-0002",
-    from_warehouse: "WH2",
-    to_warehouse: "WH3",
-    status: "Issued",
-    date: "2026-07-19",
-    line_items: [
-      { line_no: 1, item: "Adenosine Phosphate Buffer", UOM: "Carton", quantity: 20, remark: "Standard replenishment" }
-    ],
-    total_quantity: 20,
-    issued_by: "Sophia",
-    issued_at: "2026-07-19 11:15",
-    issued_signature: "Sophia R."
-  },
-  {
-    reference_number: "TR-0003",
-    from_warehouse: "WH3",
-    to_warehouse: "WH1",
-    status: "Discrepancy",
-    date: "2026-07-18",
-    line_items: [
-      { line_no: 1, item: "Sodium Chloride USP Grade", UOM: "Carton", quantity: 100, remark: "Bulk salt transfer" }
-    ],
-    total_quantity: 100,
-    issued_by: "Liam",
-    issued_at: "2026-07-18 08:00",
-    issued_signature: "Liam O.",
-    received_by: "Noah",
-    received_at: "2026-07-18 16:30",
-    received_signature: "Noah T.",
-    discrepancy_remark: "Only received 95 cartons. 5 cartons were heavily damaged in transit due to high humidity exposure."
-  },
-  {
-    reference_number: "TR-0004",
-    from_warehouse: "WH1",
-    to_warehouse: "WH3",
-    status: "Issued",
-    date: "2026-07-20",
-    line_items: [
-      { line_no: 1, item: "Lidocaine HCl Monohydrate", UOM: "Carton", quantity: 15, remark: "Pending regulatory safety checks" }
-    ],
-    total_quantity: 15,
-    issued_by: "Noah",
-    issued_at: "2026-07-20 10:00",
-    issued_signature: "Noah T."
-  }
-]
-
 export default function StoreTransfersTab() {
   const { showToast } = useFeedback()
+  const erp = useErpStore()
 
   // --- MOCK CONTEXT STATE ---
   const [currentUser, setCurrentUser] = useState<MockUser>(MOCK_USERS[0]) // Starts as Noah at Cold-Chain A
   const [currentRole, setCurrentRole] = useState<"Store Manager" | "Warehouse Operator">("Store Manager")
 
-  // --- TRANSFERS DATA STATE ---
-  const [transfers, setTransfers] = useState<Transfer[]>(INITIAL_TRANSFERS)
+  // --- TRANSFERS DATA FROM STORE ---
+  const transfers = erp.getTransfers()
 
   // --- LIST FILTER STATE ---
   const [searchQuery, setSearchQuery] = useState("")
@@ -174,6 +95,7 @@ export default function StoreTransfersTab() {
       document.body.style.overflow = ""
     }
   }, [isFormOpen, selectedTransfer])
+
   const [formMode, setFormMode] = useState<"create" | "edit">("create")
   const [wizardStep, setWizardStep] = useState<1 | 2>(1) // Step 1: Edit Form, Step 2: Confirm Issue
 
@@ -183,8 +105,7 @@ export default function StoreTransfersTab() {
   const [formToW, setFormToW] = useState("")
   const [formLineItems, setFormLineItems] = useState<TransferLineItem[]>([])
   const [formSubmitted, setFormSubmitted] = useState(false)
-
-  // --- RECEIPT MODAL STATE ---
+// --- RECEIPT MODAL STATE ---
   const [isReceiptOpen, setIsReceiptOpen] = useState(false)
   const [receiptMode, setReceiptMode] = useState<"match" | "discrepancy">("match")
   const [discrepancyText, setDiscrepancyText] = useState("")
@@ -320,20 +241,15 @@ export default function StoreTransfersTab() {
       issued_signature: currentUser.signature
     }
 
-    if (formMode === "create") {
-      setTransfers(prev => [payload, ...prev])
-    } else {
-      setTransfers(prev => prev.map(t => t.reference_number === formRefNum ? payload : t))
-    }
+    const res = erp.addStockTransfer(payload)
 
     showToast(
-      "Transfer Issued Successfully",
+      "Transfer Issued & Logged",
       "success",
-      `Stock units successfully dispatched from ${formFromW}.`
+      `Stock units dispatched from ${formFromW} to ${formToW}. ${res.journalEntryId ? `GL Voucher ${res.journalEntryId} recorded in Finance.` : ""}`
     )
 
     setIsFormOpen(false)
-    // If the active detail view is open for this, update it
     if (selectedTransfer && selectedTransfer.reference_number === formRefNum) {
       setSelectedTransfer(payload)
     }
@@ -342,45 +258,29 @@ export default function StoreTransfersTab() {
   // --- CONFIRM RECEIPT PROCESS ---
   const handleConfirmReceiptSubmit = () => {
     if (!selectedTransfer) return
-    const todayStr = new Date().toISOString().replace("T", " ").substring(0, 16)
-
-    let updatedTransfer: Transfer
 
     if (receiptMode === "match") {
-      updatedTransfer = {
-        ...selectedTransfer,
-        status: "Received",
-        received_by: currentUser.name,
-        received_at: todayStr,
-        received_signature: currentUser.signature
-      }
+      erp.updateTransferStatus(selectedTransfer.reference_number, "Received", currentUser.name)
       showToast(
         "Shipment Received",
         "success",
-        `Transfer ${selectedTransfer.reference_number} was marked complete. Inventory levels adjusted.`
+        `Transfer ${selectedTransfer.reference_number} marked complete. Warehouse stock levels updated.`
       )
     } else {
       if (!discrepancyText.trim()) {
         showToast("Validation Warning", "warning", "Please specify details of the reported discrepancy.")
         return
       }
-      updatedTransfer = {
-        ...selectedTransfer,
-        status: "Discrepancy",
-        received_by: currentUser.name,
-        received_at: todayStr,
-        received_signature: currentUser.signature,
-        discrepancy_remark: discrepancyText
-      }
+      erp.updateTransferStatus(selectedTransfer.reference_number, "Discrepancy", currentUser.name, discrepancyText)
       showToast(
         "Discrepancy Logged",
         "warning",
-        `Transfer ${selectedTransfer.reference_number} locked with flag 'Discrepancy'. QA notified.`
+        `Transfer ${selectedTransfer.reference_number} flagged with discrepancy. Quality Assurance notified.`
       )
     }
 
-    setTransfers(prev => prev.map(t => t.reference_number === selectedTransfer.reference_number ? updatedTransfer : t))
-    setSelectedTransfer(updatedTransfer)
+    const updated = erp.getTransfers().find(t => t.reference_number === selectedTransfer.reference_number)
+    if (updated) setSelectedTransfer(updated)
     setIsReceiptOpen(false)
     setDiscrepancyText("")
   }
@@ -413,6 +313,16 @@ export default function StoreTransfersTab() {
       return matchesStatus && matchesSearch
     })
   }, [transfers, searchQuery, statusFilter])
+
+  const transferTable = useResizableTable(transferColumns, filteredTransfers, {
+    reference_number: 160,
+    from_warehouse: 180,
+    to_warehouse: 180,
+    total_quantity: 140,
+    date: 140,
+    status: 140,
+    _actions: 120,
+  })
 
   return (
     <div className="space-y-6">
@@ -508,82 +418,61 @@ export default function StoreTransfersTab() {
       {/* =========================================================================
           2. TRANSFERS LIST SCREEN (SCREEN 1)
           ========================================================================= */}
-      <div className="grid grid-cols-1 gap-4">
-        {/* Search & Tabs Row */}
-        <div className="flex flex-col md:flex-row items-center justify-between gap-3 pb-2 border-b border-zinc-200/50">
-          {/* Status filter tabs */}
-          <div className="flex gap-1 bg-zinc-100/80 p-1 rounded-full border border-zinc-200/40 w-full md:w-auto overflow-x-auto no-scrollbar">
-            {(["ALL", "Issued", "Received", "Discrepancy"] as const).map(status => {
-              const isActive = statusFilter === status
-              return (
-                <button
-                  key={status}
-                  onClick={() => setStatusFilter(status)}
-                  className={`px-3 py-1.5 rounded-full text-[10px] font-black tracking-tight transition-all uppercase whitespace-nowrap ${
-                    isActive
-                      ? "bg-zinc-950 text-white shadow-sm"
-                      : "text-zinc-500 hover:text-zinc-800 hover:bg-zinc-200/30"
-                  }`}
-                >
-                  {status}
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Search bar and Create Action */}
-          <div className="flex items-center gap-2.5 w-full md:w-auto justify-end">
-            <div className="flex items-center gap-2 bg-white/60 border border-zinc-200/60 rounded-full px-3.5 py-1.5 flex-1 md:w-64 max-w-xs">
-              <Search className="size-3.5 text-zinc-400 shrink-0" />
-              <input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search TIN, From/To, Item..."
-                className="bg-transparent text-xs text-zinc-900 placeholder:text-zinc-400 outline-none w-full font-medium"
-              />
-              {searchQuery && (
-                <button onClick={() => setSearchQuery("")}>
-                  <X className="size-3 text-zinc-400" />
-                </button>
-              )}
-            </div>
-
-            {/* Prominent Create Action (Visually toggled as per role-based instructions) */}
-            {currentRole === "Store Manager" && (
-              <button
-                onClick={handleInitiateNew}
-                className="flex items-center gap-1.5 px-4.5 py-2 rounded-full bg-zinc-950 hover:bg-zinc-900 text-white text-xs font-black transition-all shadow-md active:scale-95 shrink-0 uppercase"
-              >
-                <Plus className="size-4" /> New Transfer
-              </button>
-            )}
-          </div>
-        </div>
+      <div className="space-y-4">
+        {/* Finance Toolbar */}
+        <FinanceTableToolbar
+          title="Store Transfers"
+          subtitle={`${filteredTransfers.length} inter-warehouse transfers recorded`}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search TIN, From/To, Item..."
+          tabs={[
+            { id: "ALL", label: "All Transfers" },
+            { id: "Issued", label: "Issued / In Transit" },
+            { id: "Received", label: "Received & Posted" },
+            { id: "Discrepancy", label: "Discrepancy Flagged" },
+          ]}
+          activeTab={statusFilter}
+          onTabChange={(id) => setStatusFilter(id as any)}
+          columns={transferColumns}
+          visibleColumns={transferTable.visibleColumns}
+          onToggleColumn={transferTable.toggleColumn}
+          onResetColumns={transferTable.resetColumns}
+          primaryAction={
+            currentRole === "Store Manager"
+              ? {
+                  label: "New Transfer",
+                  onClick: handleInitiateNew,
+                  icon: Plus,
+                }
+              : undefined
+          }
+        />
 
         {/* Table View */}
         <GlassCard className="p-0 overflow-hidden border border-white/65 shadow-md">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-black/[0.02] border-b border-zinc-200/40 text-[10px] font-black tracking-wider text-zinc-400 uppercase">
-                  <th className="py-4.5 px-6">TIN No.</th>
-                  <th className="py-4.5 px-4">From Warehouse (Sender)</th>
-                  <th className="py-4.5 px-4">To Warehouse (Receiver)</th>
-                  <th className="py-4.5 px-4 text-center">Total Quantity</th>
-                  <th className="py-4.5 px-4">Initiation Date</th>
-                  <th className="py-4.5 px-4 text-center">Status</th>
-                  <th className="py-4.5 px-6 text-right">Actions</th>
+                <tr className="bg-black/[0.02] border-b border-zinc-200/40 text-[10px] font-black tracking-wider text-zinc-400 uppercase select-none">
+                  <ResizableTh column={transferColumns[0]} width={transferTable.columnWidths.reference_number} onResize={transferTable.handleResize} sortField={transferTable.sortField} sortDirection={transferTable.sortDirection} onSort={transferTable.handleSort} />
+                  <ResizableTh column={transferColumns[1]} width={transferTable.columnWidths.from_warehouse} onResize={transferTable.handleResize} sortField={transferTable.sortField} sortDirection={transferTable.sortDirection} onSort={transferTable.handleSort} />
+                  <ResizableTh column={transferColumns[2]} width={transferTable.columnWidths.to_warehouse} onResize={transferTable.handleResize} sortField={transferTable.sortField} sortDirection={transferTable.sortDirection} onSort={transferTable.handleSort} />
+                  <ResizableTh column={transferColumns[3]} width={transferTable.columnWidths.total_quantity} onResize={transferTable.handleResize} sortField={transferTable.sortField} sortDirection={transferTable.sortDirection} onSort={transferTable.handleSort} />
+                  <ResizableTh column={transferColumns[4]} width={transferTable.columnWidths.date} onResize={transferTable.handleResize} sortField={transferTable.sortField} sortDirection={transferTable.sortDirection} onSort={transferTable.handleSort} />
+                  <ResizableTh column={transferColumns[5]} width={transferTable.columnWidths.status} onResize={transferTable.handleResize} sortField={transferTable.sortField} sortDirection={transferTable.sortDirection} onSort={transferTable.handleSort} />
+                  <ResizableTh column={transferColumns[6]} width={transferTable.columnWidths._actions} onResize={transferTable.handleResize} sortField={transferTable.sortField} sortDirection={transferTable.sortDirection} onSort={transferTable.handleSort} />
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-150/40">
-                {filteredTransfers.length === 0 ? (
+                {transferTable.sortedData.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="text-center py-16 text-zinc-400 text-xs font-medium">
                       No Material Transfers match the selected status or filters.
                     </td>
                   </tr>
                 ) : (
-                  filteredTransfers.map(transfer => {
+                  transferTable.sortedData.map(transfer => {
                     const isIssued = transfer.status === "Issued"
                     const isReceived = transfer.status === "Received"
                     const isDiscrepancy = transfer.status === "Discrepancy"
@@ -737,7 +626,7 @@ export default function StoreTransfersTab() {
                     Store Transfers
                   </span>
                   <h2 className="text-xl font-black text-zinc-950 tracking-tight leading-none">
-                    New Store Transfer
+                    {formMode === "create" ? "New Store Transfer" : "Edit Store Transfer"}
                   </h2>
                 </div>
                 <button
